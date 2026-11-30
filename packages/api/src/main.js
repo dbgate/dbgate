@@ -61,8 +61,9 @@ function registerExpressStatic(app, publicDir) {
       // '' or eg. '/dbgate'
       const webRoot = getExpressPath('/').replace(/\/$/, '');
       const relPath = req.path === getExpressPath('/') ? '/index.html' : req.path.substring(webRoot.length);
-      const filePath = path.join(publicDir, relPath);
-      if (!filePath.startsWith(path.join(publicDir, '/'))) return next();
+      const rootDir = path.resolve(publicDir);
+      const filePath = path.resolve(rootDir, '.' + relPath);
+      if (!filePath.startsWith(rootDir + path.sep)) return next();
 
       let html = await fs.readFile(filePath, 'utf8');
 
