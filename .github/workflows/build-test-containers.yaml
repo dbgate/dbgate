@@ -27,7 +27,7 @@ jobs:
         run: |
           docker build -t dbgate/dex:latest e2e-tests/containers/dex
       - name: Log in to GHCR
-        uses: docker/login-action@v2
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

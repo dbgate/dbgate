@@ -37,7 +37,7 @@ jobs:
           path: dbgate-pro
           ref: 22f1be8e60d94c35cb9a46312f75b649bcf1d419
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
       - name: Merge dbgate/dbgate-pro
         shell: bash
         run: |

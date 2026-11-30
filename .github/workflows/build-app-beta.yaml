@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install --upgrade pip setuptools
+      - run: python -m pip install pip==26.3 setuptools==84.2.1
       - name: Install python 3.11 (MacOS)
         if: matrix.os == 'macos-15'
         run: |
@@ -67,7 +67,7 @@ jobs:
           yarn fillPackagedPlugins
       - name: Install Snapcraft
         if: matrix.os == 'ubuntu-22.04'
-        uses: samuelmeuli/action-snapcraft@v1
+        uses: samuelmeuli/action-snapcraft@10d7d0a84d9d86098b19f872257df314b0bd8e2d
       - name: Publish Windows
         if: matrix.os == 'windows-2022'
         env:
@@ -97,14 +97,14 @@ jobs:
           SNAPCRAFT_STORE_CREDENTIALS: ${{secrets.SNAPCRAFT_LOGIN}}
           ANALYTICS_API_KEY: ${{ secrets.ANALYTICS_API_KEY }}
       - name: Azure login (OIDC)
-        uses: azure/login@v2
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
         if: matrix.os == 'windows-2022'
         with:
           client-id: ${{ secrets.AZURE_TC_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TC_TENANT_ID }}
           allow-no-subscriptions: true
       - name: Sign Windows artifacts with Azure Trusted Signing
-        uses: azure/trusted-signing-action@v0
+        uses: azure/trusted-signing-action@1d365fec12862c4aa68fcac418143d73f0cea293
         if: matrix.os == 'windows-2022'
         with:
           endpoint: https://wus3.codesigning.azure.net/
@@ -153,7 +153,7 @@ jobs:
           name: ${{ matrix.os }}
           path: artifacts
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: artifacts/**

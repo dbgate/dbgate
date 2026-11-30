@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo apt-get install jq -y
       - name: Setup `packer`
-        uses: hashicorp/setup-packer@main
+        uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789
         with:
           version: latest
       - name: Checkout dbgate/dbgate-pro
@@ -41,7 +41,7 @@ jobs:
           path: dbgate-pro
           ref: 22f1be8e60d94c35cb9a46312f75b649bcf1d419
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
       - name: Merge dbgate/dbgate-pro
         shell: bash
         run: |
@@ -81,7 +81,7 @@ jobs:
           name: ${{ matrix.os }}
           path: artifacts
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: artifacts/**

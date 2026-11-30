@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 24.x
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
       - name: Git config
         run: |
           git config --global user.email "info@dbgate.io"
