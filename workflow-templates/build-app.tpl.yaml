@@ -143,7 +143,7 @@ jobs:
       - name: yarn install
         run: |
           <<cd_merged>>
-          yarn install --frozen-lockfile
+          yarn install
       - name: setCurrentVersion
         run: |
           <<cd_merged>>

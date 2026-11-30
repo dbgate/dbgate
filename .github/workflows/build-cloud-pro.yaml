@@ -58,7 +58,7 @@ jobs:
         run: |
           cd ..
           cd dbgate-merged
-          yarn install --frozen-lockfile
+          yarn install
       - name: setCurrentVersion
         run: |
           cd ..

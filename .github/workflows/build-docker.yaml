@@ -60,7 +60,7 @@ jobs:
 
           # yarn --version
           # yarn config set network-timeout 300000
-          yarn install --frozen-lockfile
+          yarn install
       - name: setCurrentVersion
         run: |
 

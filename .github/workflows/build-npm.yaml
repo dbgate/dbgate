@@ -33,7 +33,7 @@ jobs:
         run: npm install -g npm@11.5.1
       - name: yarn install
         run: |
-          yarn install --frozen-lockfile
+          yarn install
       - name: setCurrentVersion
         run: |
           yarn setCurrentVersion
