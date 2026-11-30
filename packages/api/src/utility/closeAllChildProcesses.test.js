@@ -11,9 +11,10 @@ jest.mock('../controllers/databaseConnections', () => ({ opened: [] }));
 jest.mock('../controllers/serverConnections', () => ({ opened: [] }));
 jest.mock('../controllers/sessions', () => ({ opened: [] }));
 
-const databaseConnections = require('../controllers/databaseConnections');
-const serverConnections = require('../controllers/serverConnections');
-const sessions = require('../controllers/sessions');
+// reloaded before each test (module state: shutdown flag, closes in progress)
+let databaseConnections;
+let serverConnections;
+let sessions;
 
 // the spec suggests utility/closeChildProcess.js, a small module of its own is allowed as well
 function loadCloseAllChildProcesses() {
@@ -78,6 +79,10 @@ function openAll() {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.resetModules();
+  databaseConnections = require('../controllers/databaseConnections');
+  serverConnections = require('../controllers/serverConnections');
+  sessions = require('../controllers/sessions');
   databaseConnections.opened = [];
   serverConnections.opened = [];
   sessions.opened = [];
@@ -181,5 +186,45 @@ describe('closeAllChildProcesses', () => {
     const promise = closeAllChildProcesses();
 
     expect(await isSettled(promise)).toBe(true);
+  });
+
+  // eg. the user closed a connection just before quitting: its entry is already removed from "opened"
+  test('also waits for a subprocess whose close started before (no longer in opened)', async () => {
+    const mod = require('./closeChildProcess');
+    const closeChildProcess = typeof mod == 'function' ? mod : mod.closeChildProcess;
+    const closingSubprocess = createSubprocess();
+    closeChildProcess(closingSubprocess);
+    expect(closingSubprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
+
+    const promise = closeAllChildProcesses();
+    jest.advanceTimersByTime(1000);
+    expect(await isSettled(promise)).toBe(false);
+
+    markExited(closingSubprocess);
+    expect(await isSettled(promise)).toBe(true);
+    expect(closingSubprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('a subprocess whose close started before is awaited at most until its kill timeout', async () => {
+    const mod = require('./closeChildProcess');
+    const closeChildProcess = typeof mod == 'function' ? mod : mod.closeChildProcess;
+    const closingSubprocess = createSubprocess();
+    closeChildProcess(closingSubprocess);
+
+    const promise = closeAllChildProcesses();
+    jest.advanceTimersByTime(5000);
+
+    expect(await isSettled(promise)).toBe(true);
+    expect(closingSubprocess.kill).toHaveBeenCalledWith('SIGKILL');
+  });
+
+  test('does not wait for a subprocess whose earlier close has already finished', async () => {
+    const mod = require('./closeChildProcess');
+    const closeChildProcess = typeof mod == 'function' ? mod : mod.closeChildProcess;
+    const closedSubprocess = createSubprocess();
+    closeChildProcess(closedSubprocess);
+    markExited(closedSubprocess);
+
+    expect(await isSettled(closeAllChildProcesses())).toBe(true);
   });
 });

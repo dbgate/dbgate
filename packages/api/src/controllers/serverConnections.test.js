@@ -240,3 +240,56 @@ describe('close (issue #1643)', () => {
     expect(subprocess.kill).not.toHaveBeenCalled();
   });
 });
+
+// Issue #1643 - once the API started closing its children before exiting, no new connection subprocess may be
+// forked (it would be killed with the API without closing its connection).
+describe('ensureOpened during parent shutdown (issue #1643)', () => {
+  const { EventEmitter } = require('events');
+  const { PassThrough } = require('stream');
+  const fakeSubprocess = () =>
+    Object.assign(new EventEmitter(), {
+      send: jest.fn(),
+      kill: jest.fn(),
+      exitCode: null,
+      connected: true,
+      // pipeForkLogs is not mocked here, it needs readable streams
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+    });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // fresh module state (the shutdown flag cannot be reset) - the whole test runs in an isolated registry
+  function isolated(testFn) {
+    return () =>
+      jest.isolateModulesAsync(async () => {
+        const fork = jest.spyOn(require('child_process'), 'fork').mockImplementation(fakeSubprocess);
+        require('./connections').getCore.mockResolvedValue({ _id: 'con-new', engine: 'x@y' });
+        require('./config').getSettings = jest.fn(async () => ({}));
+        const controller = require('./serverConnections');
+        controller.opened = [];
+        const { closeAllChildProcesses } = require('../utility/closeChildProcess');
+        await testFn({ controller, fork, closeAllChildProcesses });
+      });
+  }
+
+  test(
+    'forks a subprocess before shutdown (control)',
+    isolated(async ({ controller, fork }) => {
+      await controller.ensureOpened('con-new');
+      expect(fork).toHaveBeenCalledTimes(1);
+    })
+  );
+
+  test(
+    'refuses to open a connection once closeAllChildProcesses started',
+    isolated(async ({ controller, fork, closeAllChildProcesses }) => {
+      await closeAllChildProcesses();
+
+      await expect(controller.ensureOpened('con-new')).rejects.toThrow();
+      expect(fork).not.toHaveBeenCalled();
+    })
+  );
+});

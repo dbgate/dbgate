@@ -540,3 +540,91 @@ describe('messages of a killed session (issue #1643)', () => {
     expect(subprocess.kill).not.toHaveBeenCalled();
   });
 });
+
+// Issue #1643 - once the API started closing its children before exiting, no new session subprocess may be
+// forked (it would be killed with the API without closing its connection).
+describe('sessions.create during parent shutdown (issue #1643)', () => {
+  const { EventEmitter } = require('events');
+  const fakeSubprocess = () =>
+    Object.assign(new EventEmitter(), {
+      send: jest.fn(),
+      kill: jest.fn(),
+      exitCode: null,
+      connected: true,
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+    });
+
+  // fresh module state (the shutdown flag cannot be reset) - the whole test runs in an isolated registry
+  function isolated(testFn) {
+    return () =>
+      jest.isolateModulesAsync(async () => {
+        const { fork } = require('child_process');
+        fork.mockReset();
+        fork.mockImplementation(fakeSubprocess);
+        require('../utility/hasPermission').testConnectionPermission.mockResolvedValue(undefined);
+        const controller = require('./sessions');
+        controller.opened = [];
+        const { closeAllChildProcesses } = require('../utility/closeChildProcess');
+        await testFn({ controller, fork, closeAllChildProcesses });
+      });
+  }
+
+  test(
+    'forks a subprocess before shutdown (control)',
+    isolated(async ({ controller, fork }) => {
+      await controller.create({ conid: 'conid1', database: 'db1' }, alice);
+      expect(fork).toHaveBeenCalledTimes(1);
+    })
+  );
+
+  test(
+    'refuses to create a session once closeAllChildProcesses started',
+    isolated(async ({ controller, fork, closeAllChildProcesses }) => {
+      await closeAllChildProcesses();
+
+      await expect(controller.create({ conid: 'conid1', database: 'db1' }, alice)).rejects.toThrow();
+      expect(fork).not.toHaveBeenCalled();
+    })
+  );
+});
+
+// Issue #1643 - a killed session stays alive until it has closed its connection, but it is no longer usable.
+describe('a killed session (issue #1643)', () => {
+  const { EventEmitter } = require('events');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    testConnectionPermission.mockResolvedValue(undefined);
+    testStandardPermission.mockResolvedValue(undefined);
+    testDatabaseRolePermission.mockResolvedValue(undefined);
+    const subprocess = Object.assign(new EventEmitter(), {
+      send: jest.fn(),
+      kill: jest.fn(),
+      exitCode: null,
+      connected: true,
+    });
+    sessions.opened = [{ sesid: 'ses-killed', conid: 'conid1', database: 'db1', subprocess }];
+  });
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    sessions.opened = [];
+  });
+
+  test('getSessionForRequest rejects after kill', async () => {
+    await sessions.kill({ sesid: 'ses-killed' }, alice);
+
+    await expect(sessions.getSessionForRequest('ses-killed', alice)).rejects.toThrow(/invalid session/i);
+  });
+
+  test('executeQuery rejects after kill and sends nothing more to the subprocess', async () => {
+    const { subprocess } = sessions.opened[0];
+    await sessions.kill({ sesid: 'ses-killed' }, alice);
+    subprocess.send.mockClear();
+
+    await expect(sessions.executeQuery({ sesid: 'ses-killed', sql: SQL }, alice)).rejects.toThrow(/invalid session/i);
+    expect(subprocess.send).not.toHaveBeenCalled();
+  });
+});

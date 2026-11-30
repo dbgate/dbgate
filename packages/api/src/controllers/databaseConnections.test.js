@@ -461,3 +461,50 @@ describe('close (issue #1643)', () => {
     expect(closeSubprocess.kill).not.toHaveBeenCalled();
   });
 });
+
+// Issue #1643 - once the API started closing its children before exiting, no new connection subprocess may be
+// forked (it would be killed with the API without closing its connection).
+describe('ensureOpened during parent shutdown (issue #1643)', () => {
+  const { EventEmitter } = require('events');
+  const fakeSubprocess = () =>
+    Object.assign(new EventEmitter(), {
+      send: jest.fn(),
+      kill: jest.fn(),
+      exitCode: null,
+      connected: true,
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+    });
+
+  // fresh module state (the shutdown flag cannot be reset) - the whole test runs in an isolated registry
+  function isolated(testFn) {
+    return () =>
+      jest.isolateModulesAsync(async () => {
+        const { fork } = require('child_process');
+        fork.mockReset();
+        fork.mockImplementation(fakeSubprocess);
+        const controller = require('./databaseConnections');
+        controller.opened = [];
+        const { closeAllChildProcesses } = require('../utility/closeChildProcess');
+        await testFn({ controller, fork, closeAllChildProcesses });
+      });
+  }
+
+  test(
+    'forks a subprocess before shutdown (control)',
+    isolated(async ({ controller, fork }) => {
+      await controller.ensureOpened('conid-new', 'db1');
+      expect(fork).toHaveBeenCalledTimes(1);
+    })
+  );
+
+  test(
+    'refuses to open a connection once closeAllChildProcesses started',
+    isolated(async ({ controller, fork, closeAllChildProcesses }) => {
+      await closeAllChildProcesses();
+
+      await expect(controller.ensureOpened('conid-new', 'db1')).rejects.toThrow();
+      expect(fork).not.toHaveBeenCalled();
+    })
+  );
+});

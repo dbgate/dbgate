@@ -137,4 +137,102 @@ describe('closeChildProcessesOnQuit', () => {
 
     expect(app.quitted).toBe(true);
   });
+
+  // applyUpdate closes the child processes directly (closeChildProcesses()) before quitAndInstall
+  test('a before-quit during a direct close is not swallowed: the app quits after the close finished', async () => {
+    const app = createApp();
+    const closed = deferred();
+    const closeAll = jest.fn(() => closed.promise);
+    const closer = closeChildProcessesOnQuit(app, () => closeAll);
+
+    closer.closeChildProcesses();
+    await flush(100);
+    const event = app.quit();
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(app.quitted).toBe(false);
+
+    closed.resolve();
+    await flush();
+
+    expect(app.quitted).toBe(true);
+    expect(closeAll).toHaveBeenCalledTimes(1);
+  });
+
+  test('after a direct close that did not quit the app, a later before-quit closes again', async () => {
+    const app = createApp();
+    const closeAll = jest.fn(async () => {});
+    const closer = closeChildProcessesOnQuit(app, () => closeAll);
+
+    await closer.closeChildProcesses();
+    await flush();
+    expect(closeAll).toHaveBeenCalledTimes(1);
+    expect(app.quitted).toBe(false);
+
+    // eg. the update could not be installed and the user keeps working, opening new connections
+    const event = app.quit();
+    expect(event.preventDefault).toHaveBeenCalled();
+    await flush();
+
+    expect(closeAll).toHaveBeenCalledTimes(2);
+    expect(app.quitted).toBe(true);
+  });
+
+  // applyUpdate closes with { preventNewProcesses: false } (the update might not quit the app), so children started
+  // meanwhile must be closed again before quitting
+  test('a before-quit during the applyUpdate close waits for it, closes again with default options, then quits', async () => {
+    const app = createApp();
+    const firstClose = deferred();
+    const secondClose = deferred();
+    const closeAll = jest
+      .fn()
+      .mockImplementationOnce(() => firstClose.promise)
+      .mockImplementationOnce(() => secondClose.promise);
+    const closer = closeChildProcessesOnQuit(app, () => closeAll);
+
+    closer.closeChildProcesses({ preventNewProcesses: false });
+    await flush(100);
+    expect(closeAll).toHaveBeenCalledTimes(1);
+    expect(closeAll.mock.calls[0]).toContainEqual({ preventNewProcesses: false });
+
+    const event = app.quit();
+    expect(event.preventDefault).toHaveBeenCalled();
+    await flush(100);
+    expect(closeAll).toHaveBeenCalledTimes(1);
+
+    firstClose.resolve();
+    await flush(100);
+    expect(closeAll).toHaveBeenCalledTimes(2);
+    expect(closeAll.mock.calls[1].some(arg => arg?.preventNewProcesses === false)).toBe(false);
+    expect(app.quitted).toBe(false);
+
+    secondClose.resolve();
+    await flush();
+    expect(app.quitted).toBe(true);
+    expect(closeAll).toHaveBeenCalledTimes(2);
+  });
+
+  test('the before-quit wait is capped at about 5 s when the second close hangs', async () => {
+    const app = createApp();
+    const firstClose = deferred();
+    const closeAll = jest
+      .fn()
+      .mockImplementationOnce(() => firstClose.promise)
+      .mockImplementation(() => new Promise(() => {}));
+    const closer = closeChildProcessesOnQuit(app, () => closeAll);
+
+    closer.closeChildProcesses({ preventNewProcesses: false });
+    await flush(100);
+    app.quit();
+    await flush(1000);
+    firstClose.resolve();
+    await flush(100);
+    expect(closeAll).toHaveBeenCalledTimes(2);
+
+    // 4.8 s since before-quit
+    await flush(3700);
+    expect(app.quitted).toBe(false);
+
+    await flush(500);
+    expect(app.quitted).toBe(true);
+  });
 });
