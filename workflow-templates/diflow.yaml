@@ -16,7 +16,7 @@ jobs:
           node-version: 24.x
 
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
 
       - name: Git config
         run: |

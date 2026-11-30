@@ -32,7 +32,7 @@ jobs:
           path: dbgate-pro
           ref: 22f1be8e60d94c35cb9a46312f75b649bcf1d419
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
       - name: Merge dbgate/dbgate-pro
         shell: bash
         run: |
@@ -43,7 +43,7 @@ jobs:
       - name: yarn install
         run: |
           cd ../dbgate-merged
-          yarn install
+          yarn install --frozen-lockfile
       - name: Build packer dist for cypress
         run: |
           cd ../dbgate-merged
@@ -52,7 +52,7 @@ jobs:
         run: |
           cd ../dbgate-merged
           cd e2e-tests
-          yarn install
+          yarn install --frozen-lockfile
       - name: Run Cypress tests
         run: |
           cd ../dbgate-merged

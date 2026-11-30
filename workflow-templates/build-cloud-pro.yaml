@@ -35,7 +35,7 @@ jobs:
           sudo apt-get install jq -y
 
       - name: Setup `packer`
-        uses: hashicorp/setup-packer@main
+        uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
         with:
           version: latest
 
@@ -51,7 +51,7 @@ jobs:
         run: |
           cd ..
           cd dbgate-merged
-          yarn install
+          yarn install --frozen-lockfile
 
       - name: setCurrentVersion
         run: |
@@ -79,7 +79,7 @@ jobs:
           path: artifacts
 
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: 'artifacts/**'

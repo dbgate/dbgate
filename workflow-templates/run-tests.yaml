@@ -31,7 +31,7 @@ jobs:
       - name: yarn install
         run: |
           cd ../dbgate-merged
-          yarn install
+          yarn install --frozen-lockfile
 
       - name: Integration tests
         run: |

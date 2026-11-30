@@ -32,7 +32,7 @@ jobs:
       - name: yarn install
         run: |
           cd ../dbgate-merged
-          yarn install
+          yarn install --frozen-lockfile
 
       - name: Build packer dist for cypress
         run: |
@@ -43,7 +43,7 @@ jobs:
         run: |
           cd ../dbgate-merged
           cd e2e-tests
-          yarn install
+          yarn install --frozen-lockfile
 
       - name: Run Cypress tests
         run: |

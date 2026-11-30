@@ -50,7 +50,7 @@ jobs:
 
       - name: yarn install
         run: |
-          yarn install
+          yarn install --frozen-lockfile
 
       - name: setCurrentVersion
         run: |
