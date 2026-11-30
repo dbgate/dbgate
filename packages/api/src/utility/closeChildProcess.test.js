@@ -22,6 +22,17 @@ function createSubprocess() {
   return subprocess;
 }
 
+// true when the promise has settled (resolved or rejected) after pending callbacks ran
+async function isSettled(promise) {
+  let settled = false;
+  Promise.resolve(promise).then(
+    () => (settled = true),
+    () => (settled = true)
+  );
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  return settled;
+}
+
 function markExited(subprocess, code = 0) {
   subprocess.exitCode = code;
   subprocess.connected = false;
@@ -59,15 +70,17 @@ describe('closeChildProcess', () => {
   });
 
   // AC 7
-  test('kills the subprocess after 3000 ms if it has not exited', () => {
+  // 4 s, so the child's own 3 s close timeout always runs first
+  test('kills the subprocess with SIGKILL after 4000 ms if it has not exited', () => {
     const subprocess = createSubprocess();
 
     closeChildProcess(subprocess);
-    jest.advanceTimersByTime(2999);
+    jest.advanceTimersByTime(3999);
     expect(subprocess.kill).not.toHaveBeenCalled();
 
     jest.advanceTimersByTime(1);
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
 
     jest.advanceTimersByTime(10000);
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
@@ -92,7 +105,7 @@ describe('closeChildProcess', () => {
     const subprocess = createSubprocess();
 
     closeChildProcess(subprocess);
-    jest.advanceTimersByTime(3000);
+    jest.advanceTimersByTime(4000);
 
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
     expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
@@ -171,7 +184,88 @@ describe('closeChildProcess', () => {
     });
 
     expect(() => closeChildProcess(subprocess)).not.toThrow();
-    expect(() => jest.advanceTimersByTime(3000)).not.toThrow();
+    expect(() => jest.advanceTimersByTime(4000)).not.toThrow();
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
+  });
+});
+
+// closeChildProcess returns a promise, so the API can wait for its children before it exits
+describe('closeChildProcess promise', () => {
+  test('is pending while the subprocess runs and resolves when it exits', async () => {
+    const subprocess = createSubprocess();
+
+    const promise = closeChildProcess(subprocess);
+    expect(promise).toBeInstanceOf(Promise);
+    jest.advanceTimersByTime(1000);
+    expect(await isSettled(promise)).toBe(false);
+
+    markExited(subprocess, 0);
+    await expect(promise).resolves.toBeUndefined();
+    expect(subprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('resolves after the delayed SIGKILL when the subprocess does not exit', async () => {
+    const subprocess = createSubprocess();
+
+    const promise = closeChildProcess(subprocess);
+    jest.advanceTimersByTime(3999);
+    expect(await isSettled(promise)).toBe(false);
+
+    jest.advanceTimersByTime(1);
+    // a real kill would emit 'exit'; the promise must not depend on it
+    expect(await isSettled(promise)).toBe(true);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
+  });
+
+  test('resolves when the subprocess exits after the SIGKILL', async () => {
+    const subprocess = createSubprocess();
+    subprocess.kill.mockImplementation(signal => {
+      subprocess.signalCode = signal;
+      subprocess.emit('exit', null, signal);
+    });
+
+    const promise = closeChildProcess(subprocess);
+    jest.advanceTimersByTime(4000);
+
+    expect(await isSettled(promise)).toBe(true);
+  });
+
+  test('resolves when send throws and the subprocess is killed immediately', async () => {
+    const subprocess = createSubprocess();
+    subprocess.send.mockImplementation(() => {
+      throw new Error('Channel closed');
+    });
+
+    const promise = closeChildProcess(subprocess);
+
+    expect(await isSettled(promise)).toBe(true);
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  test('resolves when the IPC channel is already disconnected', async () => {
+    const subprocess = createSubprocess();
+    subprocess.connected = false;
+
+    expect(await isSettled(closeChildProcess(subprocess))).toBe(true);
+  });
+
+  test('resolves immediately for a subprocess that has already exited', async () => {
+    const subprocess = createSubprocess();
+    subprocess.exitCode = 0;
+
+    expect(await isSettled(closeChildProcess(subprocess))).toBe(true);
+    expect(subprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('never rejects, even when send and kill throw', async () => {
+    const subprocess = createSubprocess();
+    subprocess.send.mockImplementation(() => {
+      throw new Error('Channel closed');
+    });
+    subprocess.kill.mockImplementation(() => {
+      throw new Error('kill failed');
+    });
+
+    await expect(closeChildProcess(subprocess)).resolves.toBeUndefined();
   });
 });

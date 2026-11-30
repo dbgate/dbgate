@@ -178,7 +178,7 @@ describe('server chat controller', () => {
 
 // Issue #1643 - closing a server connection killed its subprocess, so the driver connection was never
 // closed. The child is now asked to close itself ({ msgtype: 'close' }) and is killed only if it is still
-// alive after 3 s.
+// alive after 4 s.
 describe('close (issue #1643)', () => {
   const { EventEmitter } = require('events');
   const fakeSubprocess = () =>
@@ -205,13 +205,14 @@ describe('close (issue #1643)', () => {
     expect(serverConnections.opened).toEqual([]);
   });
 
-  test('kills the subprocess only when it is still alive after 3 s', () => {
+  test('kills the subprocess only when it is still alive after 4 s', () => {
     serverConnections.close('con-close', true);
 
-    jest.advanceTimersByTime(2999);
+    jest.advanceTimersByTime(3999);
     expect(subprocess.kill).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1);
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
   });
 
   test('does not kill a subprocess that exited after the close message', () => {

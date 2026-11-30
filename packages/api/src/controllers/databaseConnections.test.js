@@ -399,7 +399,7 @@ test('the AI helper and metadata routes are not exposed', () => {
 
 // Issue #1643 - closing a database connection killed its subprocess, so the driver connection was never
 // closed and SQLite in WAL mode left committed data in the -wal file. The child is now asked to close
-// itself ({ msgtype: 'close' }) and is killed only if it is still alive after 3 s.
+// itself ({ msgtype: 'close' }) and is killed only if it is still alive after 4 s.
 describe('close (issue #1643)', () => {
   const { EventEmitter } = require('events');
   const fakeSubprocess = () =>
@@ -427,13 +427,14 @@ describe('close (issue #1643)', () => {
     expect(databaseConnections.opened).toEqual([]);
   });
 
-  test('kills the subprocess only when it is still alive after 3 s', () => {
+  test('kills the subprocess only when it is still alive after 4 s', () => {
     databaseConnections.close('conid-close', 'db1');
 
-    jest.advanceTimersByTime(2999);
+    jest.advanceTimersByTime(3999);
     expect(closeSubprocess.kill).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1);
     expect(closeSubprocess.kill).toHaveBeenCalledTimes(1);
+    expect(closeSubprocess.kill).toHaveBeenCalledWith('SIGKILL');
   });
 
   test('does not kill a subprocess that exited after the close message', () => {

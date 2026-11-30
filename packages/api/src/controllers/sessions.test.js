@@ -429,7 +429,7 @@ describe('routes keyed by a session id', () => {
 
 // Issue #1643 - killing a query session called subprocess.kill(), so the session's driver connection was
 // never closed. The child is now asked to close itself ({ msgtype: 'close' }) and is killed only if it is
-// still alive after 3 s.
+// still alive after 4 s.
 describe('sessions.kill (issue #1643)', () => {
   const { EventEmitter } = require('events');
 
@@ -459,64 +459,14 @@ describe('sessions.kill (issue #1643)', () => {
     expect(subprocess.kill).not.toHaveBeenCalled();
   });
 
-  test('kills the subprocess only when it is still alive after 3 s', async () => {
+  test('kills the subprocess only when it is still alive after 4 s', async () => {
     await sessions.kill({ sesid: 'ses-close' }, alice);
 
-    jest.advanceTimersByTime(2999);
+    jest.advanceTimersByTime(3999);
     expect(subprocess.kill).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1);
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
-  });
-
-  test('does not kill a subprocess that exited after the close message', async () => {
-    await sessions.kill({ sesid: 'ses-close' }, alice);
-    subprocess.exitCode = 0;
-    subprocess.emit('exit', 0, null);
-    jest.advanceTimersByTime(10000);
-
-    expect(subprocess.kill).not.toHaveBeenCalled();
-  });
-});
-
-// Issue #1643 - killing a query session called subprocess.kill(), so the session's driver connection was
-// never closed. The child is now asked to close itself ({ msgtype: 'close' }) and is killed only if it is
-// still alive after 3 s.
-describe('sessions.kill (issue #1643)', () => {
-  const { EventEmitter } = require('events');
-
-  let subprocess;
-  beforeEach(() => {
-    jest.clearAllMocks();
-    jest.useFakeTimers();
-    testConnectionPermission.mockResolvedValue(undefined);
-    subprocess = Object.assign(new EventEmitter(), {
-      send: jest.fn(),
-      kill: jest.fn(),
-      exitCode: null,
-      connected: true,
-    });
-    sessions.opened = [{ sesid: 'ses-close', conid: 'conid1', database: 'db1', subprocess }];
-  });
-  afterEach(() => {
-    jest.clearAllTimers();
-    jest.useRealTimers();
-    sessions.opened = [];
-  });
-
-  test('sends the close message instead of killing the subprocess', async () => {
-    await expect(sessions.kill({ sesid: 'ses-close' }, alice)).resolves.toEqual({ state: 'ok' });
-
-    expect(subprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
-    expect(subprocess.kill).not.toHaveBeenCalled();
-  });
-
-  test('kills the subprocess only when it is still alive after 3 s', async () => {
-    await sessions.kill({ sesid: 'ses-close' }, alice);
-
-    jest.advanceTimersByTime(2999);
-    expect(subprocess.kill).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1);
-    expect(subprocess.kill).toHaveBeenCalledTimes(1);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
   });
 
   test('does not kill a subprocess that exited after the close message', async () => {

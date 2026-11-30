@@ -7,6 +7,11 @@
 let exitSpy;
 let originalSend;
 let hadSend;
+let connectedDescriptor;
+
+function setConnected(value) {
+  Object.defineProperty(process, 'connected', { value, configurable: true, writable: true, enumerable: true });
+}
 
 // lets pending promise callbacks run while fake timers are installed
 async function flush(ms = 0) {
@@ -28,6 +33,8 @@ beforeEach(() => {
   exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {});
   hadSend = Object.prototype.hasOwnProperty.call(process, 'send');
   originalSend = process.send;
+  connectedDescriptor = Object.getOwnPropertyDescriptor(process, 'connected');
+  setConnected(true);
   // don't register real signal handlers in the Jest process
   for (const method of ['on', 'once', 'addListener', 'prependListener', 'prependOnceListener']) {
     const original = process[method];
@@ -44,6 +51,8 @@ afterEach(() => {
   jest.restoreAllMocks();
   if (hadSend) process.send = originalSend;
   else delete process.send;
+  if (connectedDescriptor) Object.defineProperty(process, 'connected', connectedDescriptor);
+  else delete process.connected;
 });
 
 describe('childProcessChecker', () => {
@@ -84,6 +93,37 @@ describe('childProcessChecker', () => {
 
     // further failing pings while shutting down do not close the connection again
     await flush(3000);
+    expect(closeFn).toHaveBeenCalledTimes(1);
+  });
+
+  test('a disconnected IPC channel at ping time closes the connection and exits with code 1 without sending', async () => {
+    const { gracefulChildShutdown, childProcessChecker } = loadModules();
+    const closeFn = jest.fn(async () => {});
+    gracefulChildShutdown.setupGracefulShutdown(closeFn);
+    process.send = jest.fn(() => true);
+    setConnected(false);
+
+    childProcessChecker();
+    await flush(1000);
+    await flush(100);
+
+    expect(process.send).not.toHaveBeenCalled();
+    expect(closeFn).toHaveBeenCalledTimes(1);
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(closeFn.mock.invocationCallOrder[0]).toBeLessThan(exitSpy.mock.invocationCallOrder[0]);
+  });
+
+  test('does not ping the parent once shutdown has started', async () => {
+    const { gracefulChildShutdown, childProcessChecker } = loadModules();
+    const closeFn = jest.fn(() => new Promise(() => {})); // closing takes a while
+    gracefulChildShutdown.setupGracefulShutdown(closeFn, { timeoutMs: 60000 });
+    process.send = jest.fn(() => true);
+
+    gracefulChildShutdown.gracefulExit(0);
+    childProcessChecker();
+    await flush(3500);
+
+    expect(process.send).not.toHaveBeenCalled();
     expect(closeFn).toHaveBeenCalledTimes(1);
   });
 });
