@@ -1,5 +1,6 @@
 <script lang="ts">
   import FormTextField from '../forms/FormTextField.svelte';
+  import FormCheckboxField from '../forms/FormCheckboxField.svelte';
   import FormSelectField from '../forms/FormSelectField.svelte';
   import FormPasswordField from '../forms/FormPasswordField.svelte';
   import { extensions, openedConnections, openedSingleDatabaseConnections } from '../stores';
@@ -82,6 +83,17 @@
     options={driver.isolationLevels.map(level => ({ label: level, value: level }))}
     disabled={isConnected || isFormReadOnly}
     data-testid="ConnectionAdvancedDriverFields_defaultIsolationLevel"
+  />
+{/if}
+
+{#if driver?.showConnectionField('enableCleartextPlugin', $values, showConnectionFieldArgs)}
+  <FormCheckboxField
+    label={_t('connection.enableCleartextPlugin', {
+      defaultMessage: 'Enable cleartext password plugin (needed for PAM/LDAP auth, use only with SSL)',
+    })}
+    name="enableCleartextPlugin"
+    disabled={isConnected || isFormReadOnly}
+    data-testid="ConnectionAdvancedDriverFields_enableCleartextPlugin"
   />
 {/if}
 
