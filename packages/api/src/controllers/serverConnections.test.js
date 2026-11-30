@@ -175,3 +175,67 @@ describe('server chat controller', () => {
     expect(resolveServerChatDatabaseName(['Customer'], 'Missing')).toBeNull();
   });
 });
+
+// Issue #1643 - closing a server connection killed its subprocess, so the driver connection was never
+// closed. The child is now asked to close itself ({ msgtype: 'close' }) and is killed only if it is still
+// alive after 3 s.
+describe('close (issue #1643)', () => {
+  const { EventEmitter } = require('events');
+  const fakeSubprocess = () =>
+    Object.assign(new EventEmitter(), { send: jest.fn(), kill: jest.fn(), exitCode: null, connected: true });
+
+  let subprocess;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    subprocess = fakeSubprocess();
+    serverConnections.opened = [{ conid: 'con-close', subprocess, status: { name: 'ok' } }];
+  });
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    serverConnections.opened = [];
+  });
+
+  test('with kill = true sends the close message instead of killing the subprocess', () => {
+    serverConnections.close('con-close', true);
+
+    expect(subprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
+    expect(subprocess.kill).not.toHaveBeenCalled();
+    expect(serverConnections.opened).toEqual([]);
+  });
+
+  test('kills the subprocess only when it is still alive after 3 s', () => {
+    serverConnections.close('con-close', true);
+
+    jest.advanceTimersByTime(2999);
+    expect(subprocess.kill).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(subprocess.kill).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not kill a subprocess that exited after the close message', () => {
+    serverConnections.close('con-close', true);
+    subprocess.exitCode = 0;
+    subprocess.emit('exit', 0, null);
+    jest.advanceTimersByTime(10000);
+
+    expect(subprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('disconnect route closes the subprocess gracefully', async () => {
+    testConnectionPermission.mockResolvedValue();
+    await serverConnections.disconnect({ conid: 'con-close' }, {});
+
+    expect(subprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
+    expect(subprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('close with kill = false neither sends nor kills', () => {
+    serverConnections.close('con-close', false);
+    jest.advanceTimersByTime(10000);
+
+    expect(subprocess.send).not.toHaveBeenCalled();
+    expect(subprocess.kill).not.toHaveBeenCalled();
+  });
+});

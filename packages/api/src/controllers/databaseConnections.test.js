@@ -396,3 +396,67 @@ test('the AI helper and metadata routes are not exposed', () => {
   const metadata = require('./metadata');
   expect(Object.keys(metadata).filter(x => x.endsWith('_meta'))).toEqual([]);
 });
+
+// Issue #1643 - closing a database connection killed its subprocess, so the driver connection was never
+// closed and SQLite in WAL mode left committed data in the -wal file. The child is now asked to close
+// itself ({ msgtype: 'close' }) and is killed only if it is still alive after 3 s.
+describe('close (issue #1643)', () => {
+  const { EventEmitter } = require('events');
+  const fakeSubprocess = () =>
+    Object.assign(new EventEmitter(), { send: jest.fn(), kill: jest.fn(), exitCode: null, connected: true });
+
+  let closeSubprocess;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    closeSubprocess = fakeSubprocess();
+    databaseConnections.opened = [
+      { conid: 'conid-close', database: 'db1', subprocess: closeSubprocess, status: { name: 'ok' }, structure: {} },
+    ];
+  });
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    databaseConnections.opened = [];
+  });
+
+  test('sends the close message instead of killing the subprocess', () => {
+    databaseConnections.close('conid-close', 'db1');
+
+    expect(closeSubprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
+    expect(closeSubprocess.kill).not.toHaveBeenCalled();
+    expect(databaseConnections.opened).toEqual([]);
+  });
+
+  test('kills the subprocess only when it is still alive after 3 s', () => {
+    databaseConnections.close('conid-close', 'db1');
+
+    jest.advanceTimersByTime(2999);
+    expect(closeSubprocess.kill).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(closeSubprocess.kill).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not kill a subprocess that exited after the close message', () => {
+    databaseConnections.close('conid-close', 'db1');
+    closeSubprocess.exitCode = 0;
+    closeSubprocess.emit('exit', 0, null);
+    jest.advanceTimersByTime(10000);
+
+    expect(closeSubprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('disconnect route closes the subprocess gracefully', async () => {
+    await databaseConnections.disconnect({ conid: 'conid-close', database: 'db1' }, req);
+
+    expect(closeSubprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
+    expect(closeSubprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('close with kill = false (the subprocess exited by itself) neither sends nor kills', () => {
+    databaseConnections.close('conid-close', 'db1', false);
+    jest.advanceTimersByTime(10000);
+
+    expect(closeSubprocess.send).not.toHaveBeenCalled();
+    expect(closeSubprocess.kill).not.toHaveBeenCalled();
+  });
+});
