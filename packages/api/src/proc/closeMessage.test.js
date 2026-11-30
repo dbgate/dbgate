@@ -8,6 +8,7 @@ jest.mock('../utility/childProcessChecker', () => jest.fn());
 jest.mock('../utility/requireEngineDriver', () => jest.fn(() => mockDriver));
 jest.mock('../utility/connectUtility', () => ({
   connectUtility: jest.fn(async () => mockDbhan),
+  getRestAuthFromConnection: jest.fn(),
 }));
 jest.mock('../utility/processComm', () => ({ handleProcessCommunication: jest.fn(() => false) }));
 
@@ -69,6 +70,10 @@ beforeEach(() => {
     analyseFull: jest.fn(async () => ({ tables: [] })),
     analyseIncremental: jest.fn(async () => null),
     close: jest.fn(async () => {}),
+    // driver calls of the probe messages below
+    listSchemas: jest.fn(async () => []),
+    listProcesses: jest.fn(async () => []),
+    setTransactionIsolationLevel: jest.fn(async () => {}),
   };
   exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {});
   hadSend = Object.prototype.hasOwnProperty.call(process, 'send');
@@ -95,19 +100,25 @@ const processes = [
       structure: null,
       globalSettings: {},
     },
+    probe: { message: { msgtype: 'schemaList', msgid: 'probe1' }, driverMethod: 'listSchemas' },
   },
   {
     name: 'serverConnectionProcess',
     connectMessage: { msgtype: 'connect', engine: 'fake@dbgate-plugin-fake', globalSettings: {} },
+    probe: { message: { msgtype: 'listDatabaseProcesses', msgid: 'probe1' }, driverMethod: 'listProcesses' },
   },
   {
     name: 'sessionProcess',
     connectMessage: { msgtype: 'connect', engine: 'fake@dbgate-plugin-fake', database: 'db1', globalSettings: {} },
+    probe: {
+      message: { msgtype: 'setIsolationLevel', level: 'SERIALIZABLE' },
+      driverMethod: 'setTransactionIsolationLevel',
+    },
   },
 ];
 
 // AC 10
-describe.each(processes)('$name', ({ name, connectMessage }) => {
+describe.each(processes)('$name', ({ name, connectMessage, probe }) => {
   test('registers a message handler', () => {
     startProcess(name);
     expect(processHandlers.message?.length).toBeGreaterThan(0);
@@ -195,5 +206,129 @@ describe.each(processes)('$name', ({ name, connectMessage }) => {
 
     expect(mockDriver.close).toHaveBeenCalledTimes(1);
     expect(exitSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // control for the next test: the probe message reaches the driver while the connection is open
+  test('an ordinary message is dispatched to the driver while connected', async () => {
+    startProcess(name);
+
+    sendMessage(connectMessage);
+    await flush();
+    sendMessage(probe.message);
+    await flush(100);
+
+    expect(mockDriver[probe.driverMethod]).toHaveBeenCalled();
+  });
+
+  test('once shutdown started, a later ordinary message is not dispatched to its handler', async () => {
+    let resolveClose;
+    mockDriver.close.mockImplementation(() => new Promise(resolve => (resolveClose = resolve)));
+    startProcess(name);
+
+    sendMessage(connectMessage);
+    await flush();
+    sendMessage({ msgtype: 'close' });
+    await flush(100);
+    expect(mockDriver.close).toHaveBeenCalledTimes(1);
+
+    sendMessage(probe.message);
+    await flush(100);
+    expect(mockDriver[probe.driverMethod]).not.toHaveBeenCalled();
+
+    resolveClose();
+    await flush();
+    expect(exitSpy).toHaveBeenCalledWith(0);
+    expect(mockDriver[probe.driverMethod]).not.toHaveBeenCalled();
+  });
+});
+
+// connectProcess tests a connection (connection dialog "Test" / database list) and exits. It must close the
+// connection it opened, also when it fails after connecting or is asked to close while connecting.
+describe('connectProcess', () => {
+  const connection = { engine: 'fake@dbgate-plugin-fake', server: 'localhost', requestDbList: true };
+
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  test('after a successful connect sends "connected", closes the dbhan once and exits with 0', async () => {
+    startProcess('connectProcess');
+
+    sendMessage(connection);
+    await flush(100);
+
+    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ msgtype: 'connected' }));
+    expect(mockDriver.close).toHaveBeenCalledTimes(1);
+    expect(mockDriver.close).toHaveBeenCalledWith(mockDbhan);
+    expect(exitSpy).toHaveBeenCalledWith(0);
+    expect(mockDriver.close.mock.invocationCallOrder[0]).toBeLessThan(exitSpy.mock.invocationCallOrder[0]);
+  });
+
+  test.each(['getVersion', 'listDatabases'])(
+    'when %s throws, the error is reported, the dbhan is still closed and the process exits',
+    async method => {
+      mockDriver[method].mockRejectedValue(new Error(`${method} failed`));
+      startProcess('connectProcess');
+
+      sendMessage(connection);
+      await flush(100);
+
+      expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ msgtype: 'error' }));
+      expect(mockDriver.close).toHaveBeenCalledTimes(1);
+      expect(mockDriver.close).toHaveBeenCalledWith(mockDbhan);
+      expect(exitSpy).toHaveBeenCalled();
+      expect(mockDriver.close.mock.invocationCallOrder[0]).toBeLessThan(exitSpy.mock.invocationCallOrder[0]);
+    }
+  );
+
+  test('a close message while connectUtility is pending exits cleanly', async () => {
+    const { connectUtility } = require('../utility/connectUtility');
+    const pendingConnect = deferred();
+    connectUtility.mockImplementation(() => pendingConnect.promise);
+    startProcess('connectProcess');
+
+    sendMessage(connection);
+    await flush();
+    expect(connectUtility).toHaveBeenCalled();
+
+    const closeHandled = emitCaptured('message', { msgtype: 'close' });
+    await flush(100);
+    await expect(closeHandled).resolves.not.toThrow();
+    expect(exitSpy).toHaveBeenCalledWith(0);
+
+    // the connection finishes after the exit was requested (process.exit is mocked here)
+    pendingConnect.resolve(mockDbhan);
+    await flush(100);
+    expect(mockDriver.close.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  test('a close message after the connection is established closes the dbhan exactly once', async () => {
+    const pendingVersion = deferred();
+    mockDriver.getVersion.mockImplementation(() => pendingVersion.promise);
+    startProcess('connectProcess');
+
+    sendMessage(connection);
+    await flush();
+
+    const closeHandled = emitCaptured('message', { msgtype: 'close' });
+    await flush(100);
+    await expect(closeHandled).resolves.not.toThrow();
+    expect(mockDriver.close).toHaveBeenCalledTimes(1);
+    expect(mockDriver.close).toHaveBeenCalledWith(mockDbhan);
+    expect(exitSpy).toHaveBeenCalledWith(0);
+
+    pendingVersion.resolve({ version: '1.0' });
+    await flush(100);
+    expect(mockDriver.close).toHaveBeenCalledTimes(1);
   });
 });

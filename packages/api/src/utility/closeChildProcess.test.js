@@ -86,6 +86,28 @@ describe('closeChildProcess', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  // children handle SIGTERM gracefully (they close the connection first), so a child that did not react to the
+  // close message would not be forced to exit by a plain kill()
+  test('the delayed kill uses SIGKILL', () => {
+    const subprocess = createSubprocess();
+
+    closeChildProcess(subprocess);
+    jest.advanceTimersByTime(3000);
+
+    expect(subprocess.kill).toHaveBeenCalledTimes(1);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
+  });
+
+  test('kills immediately when the IPC channel is already disconnected', () => {
+    const subprocess = createSubprocess();
+    subprocess.connected = false;
+
+    expect(() => closeChildProcess(subprocess)).not.toThrow();
+    expect(subprocess.kill).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(10000);
+    expect(subprocess.kill).toHaveBeenCalledTimes(1);
+  });
+
   test('the kill timeout can be changed', () => {
     const subprocess = createSubprocess();
 
