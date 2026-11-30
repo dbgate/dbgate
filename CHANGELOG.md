@@ -9,6 +9,18 @@ Builds:
 - linux - application for linux
 - win - application for Windows
 
+## 7.3.7
+
+- ADDED: Copy data grid rows as a Markdown table #1634
+- ADDED: MySQL option to enable the cleartext password plugin
+- ADDED: Automatic license key refresh
+- FIXED: JSONL rows containing U+2028, U+2029 or U+0085 characters were split into several rows #1636
+- FIXED: Standard `*_FILE` path environment variables were treated as Docker secrets, and oversized secret files are now rejected #1626
+- FIXED: SQL Server columns with a user-defined type not visible to the login were missing
+- FIXED: Cassandra SSL options were not passed to the client
+- FIXED: Inplace select dropdown in the data grid was misplaced after scrolling
+- FIXED: Splitter overlapping modal dialogs
+
 ## 7.3.6
 
 - CHANGED: macOS application is now built on macOS 15
