@@ -14,25 +14,45 @@
   import ToolStripButton from './ToolStripButton.svelte';
   import _ from 'lodash';
   import { _tval } from '../translations';
-  import { runWithCommandSource } from '../commands/commandSource';
+  import { getContext } from 'svelte';
+  import {
+    isCommandEnabledInTab,
+    runCommandInTab,
+    scopeMenuToTab,
+    scopedCommandStateVersion,
+  } from '../commands/scopedCommands';
+  import { isComponentActiveStore } from '../utility/createActivator';
 
   export let command;
   export let component = ToolStripButton;
   export let hideDisabled = false;
   export let buttonLabel = null;
   export let iconAfter = null;
+  export let menu = undefined;
+
+  // toolbar buttons act on components of their own tab, regardless of which component has focus
+  const tabid = getContext('tabid');
 
   $: cmd = Object.values($commandsCustomized).find((x: any) => x.id == command) as any;
+  function testEnabled(cmd, _stateVersion, _isComponentActive) {
+    return tabid != null ? isCommandEnabledInTab(cmd, tabid) : cmd?.enabled;
+  }
+
+  // re-evaluated when commands, state of tab components or active component change
+  $: enabled = testEnabled(cmd, $scopedCommandStateVersion, $isComponentActiveStore);
+  // evaluated lazily, when the drop-down menu is opened
+  $: scopedMenu = menu && tabid != null ? () => scopeMenuToTab(menu, tabid) : menu;
 </script>
 
-{#if cmd && (!hideDisabled || cmd.enabled)}
+{#if cmd && (!hideDisabled || enabled)}
   <svelte:component
     this={component}
     title={getCommandTitle(cmd)}
     icon={cmd.icon}
-    on:click={e => runWithCommandSource('toolbar', () => cmd.onClick(e))}
-    disabled={!cmd.enabled}
+    on:click={e => runCommandInTab(cmd, tabid, 'toolbar', e)}
+    disabled={!enabled}
     {iconAfter}
+    {...menu !== undefined ? { menu: scopedMenu } : {}}
     {...$$restProps}
   >
     {(_tval(buttonLabel) || _tval(cmd?.toolbarName) || _tval(cmd?.name))}

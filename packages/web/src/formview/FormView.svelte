@@ -288,6 +288,11 @@
   //   return formDisplay;
   // }
 
+  // used by toolbar commands to move focus into the grid of their tab
+  export function focus() {
+    domFocusField?.focus();
+  }
+
   export function navigate(command) {
     if (onNavigate) onNavigate(command);
   }
