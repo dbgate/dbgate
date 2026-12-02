@@ -227,4 +227,35 @@ describe('closeAllChildProcesses', () => {
 
     expect(await isSettled(closeAllChildProcesses())).toBe(true);
   });
+
+  test('waits for an opened child whose IPC channel is already closed until it exits', async () => {
+    openAll();
+    serverSubprocess.connected = false; // closing itself in its 'disconnect' handler
+
+    const promise = closeAllChildProcesses();
+    markExited(dbSubprocess);
+    markExited(sessionSubprocess);
+    jest.advanceTimersByTime(1000);
+    expect(await isSettled(promise)).toBe(false);
+    expect(serverSubprocess.kill).not.toHaveBeenCalled();
+
+    markExited(serverSubprocess);
+    expect(await isSettled(promise)).toBe(true);
+    expect(serverSubprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('waits for a child with a closed IPC channel whose close started before', async () => {
+    const mod = require('./closeChildProcess');
+    const closeChildProcess = typeof mod == 'function' ? mod : mod.closeChildProcess;
+    const closingSubprocess = createSubprocess();
+    closingSubprocess.connected = false;
+    closeChildProcess(closingSubprocess);
+
+    const promise = closeAllChildProcesses();
+    jest.advanceTimersByTime(1000);
+    expect(await isSettled(promise)).toBe(false);
+
+    markExited(closingSubprocess);
+    expect(await isSettled(promise)).toBe(true);
+  });
 });

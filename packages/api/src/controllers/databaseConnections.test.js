@@ -498,6 +498,17 @@ describe('ensureOpened during parent shutdown (issue #1643)', () => {
     })
   );
 
+  // applyUpdate closes the children, but the update might not quit the app
+  test(
+    'still opens a connection after closeAllChildProcesses with preventNewProcesses: false',
+    isolated(async ({ controller, fork, closeAllChildProcesses }) => {
+      await closeAllChildProcesses(undefined, { preventNewProcesses: false });
+
+      await controller.ensureOpened('conid-new', 'db1');
+      expect(fork).toHaveBeenCalledTimes(1);
+    })
+  );
+
   test(
     'refuses to open a connection once closeAllChildProcesses started',
     isolated(async ({ controller, fork, closeAllChildProcesses }) => {

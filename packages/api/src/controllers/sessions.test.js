@@ -578,6 +578,17 @@ describe('sessions.create during parent shutdown (issue #1643)', () => {
     })
   );
 
+  // applyUpdate closes the children, but the update might not quit the app
+  test(
+    'still creates a session after closeAllChildProcesses with preventNewProcesses: false',
+    isolated(async ({ controller, fork, closeAllChildProcesses }) => {
+      await closeAllChildProcesses(undefined, { preventNewProcesses: false });
+
+      await controller.create({ conid: 'conid1', database: 'db1' }, alice);
+      expect(fork).toHaveBeenCalledTimes(1);
+    })
+  );
+
   test(
     'refuses to create a session once closeAllChildProcesses started',
     isolated(async ({ controller, fork, closeAllChildProcesses }) => {

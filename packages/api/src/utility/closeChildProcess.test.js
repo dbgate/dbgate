@@ -111,14 +111,44 @@ describe('closeChildProcess', () => {
     expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
   });
 
-  test('kills immediately when the IPC channel is already disconnected', () => {
+  // the child noticed the closed IPC channel and is closing its connection in its 'disconnect' handler
+  test('a live child with a closed IPC channel is not killed immediately, but with SIGKILL after 4000 ms', () => {
     const subprocess = createSubprocess();
     subprocess.connected = false;
 
     expect(() => closeChildProcess(subprocess)).not.toThrow();
+    expect(subprocess.send).not.toHaveBeenCalled();
+    expect(subprocess.kill).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(3999);
+    expect(subprocess.kill).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
     expect(subprocess.kill).toHaveBeenCalledTimes(1);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
+  });
+
+  test('a live child with a closed IPC channel that exits in time is not killed', () => {
+    const subprocess = createSubprocess();
+    subprocess.connected = false;
+
+    closeChildProcess(subprocess);
+    jest.advanceTimersByTime(1000);
+    markExited(subprocess);
     jest.advanceTimersByTime(10000);
-    expect(subprocess.kill).toHaveBeenCalledTimes(1);
+
+    expect(subprocess.kill).not.toHaveBeenCalled();
+  });
+
+  test('a dead child with a closed IPC channel is neither sent to nor killed', () => {
+    const subprocess = createSubprocess();
+    subprocess.connected = false;
+    subprocess.exitCode = 1;
+
+    closeChildProcess(subprocess);
+    jest.advanceTimersByTime(10000);
+
+    expect(subprocess.send).not.toHaveBeenCalled();
+    expect(subprocess.kill).not.toHaveBeenCalled();
   });
 
   test('the kill timeout can be changed', () => {
@@ -242,11 +272,36 @@ describe('closeChildProcess promise', () => {
     await expect(promise).resolves.toBeUndefined();
   });
 
-  test('resolves when the IPC channel is already disconnected', async () => {
+  test('for a live child with a closed IPC channel resolves on exit', async () => {
     const subprocess = createSubprocess();
     subprocess.connected = false;
 
+    const promise = closeChildProcess(subprocess);
+    jest.advanceTimersByTime(1000);
+    expect(await isSettled(promise)).toBe(false);
+
+    markExited(subprocess);
+    expect(await isSettled(promise)).toBe(true);
+  });
+
+  test('for a live child with a closed IPC channel resolves after the SIGKILL', async () => {
+    const subprocess = createSubprocess();
+    subprocess.connected = false;
+
+    const promise = closeChildProcess(subprocess);
+    jest.advanceTimersByTime(4000);
+
+    expect(await isSettled(promise)).toBe(true);
+    expect(subprocess.kill).toHaveBeenCalledWith('SIGKILL');
+  });
+
+  test('for a dead child with a closed IPC channel resolves immediately without kill', async () => {
+    const subprocess = createSubprocess();
+    subprocess.connected = false;
+    subprocess.signalCode = 'SIGTERM';
+
     expect(await isSettled(closeChildProcess(subprocess))).toBe(true);
+    expect(subprocess.kill).not.toHaveBeenCalled();
   });
 
   test('resolves immediately for a subprocess that has already exited', async () => {
