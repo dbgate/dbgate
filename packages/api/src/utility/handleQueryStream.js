@@ -8,6 +8,7 @@ const { serializeJsTypesReplacer, getLogger, extractErrorMessage } = require('db
 const { ChartProcessor } = require('dbgate-datalib');
 const { isProApp } = require('./checkLicense');
 const { enrichQueryResultColumns } = require('./queryResultMetadata');
+const { gracefulExit } = require('./gracefulChildShutdown');
 
 const logger = getLogger('handleQueryStream');
 
@@ -298,10 +299,10 @@ class StreamHandler {
       this.queryStreamInfoHolder.canceled = true;
       if (this.currentWriter) {
         this.currentWriter.close().then(() => {
-          process.exit(0);
+          gracefulExit(0);
         });
       } else {
-        process.exit(0);
+        gracefulExit(0);
       }
 
       return;

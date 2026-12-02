@@ -11,6 +11,8 @@ const path = require('path');
 const { logsdir, setLogsFilePath, getLogsFilePath } = require('./utility/directories');
 const currentVersion = require('./currentVersion');
 const _ = require('lodash');
+const { gracefulExit } = require('./utility/gracefulChildShutdown');
+const { closeAllChildProcesses } = require('./utility/closeChildProcess');
 
 const logger = getLogger('apiIndex');
 
@@ -23,9 +25,29 @@ if (envFileSecrets.errors.length > 0) {
   process.exit(1);
 }
 
+let apiCrashExitStarted = false;
+
 process.on('uncaughtException', err => {
   logger.fatal(extractErrorLogData(err), 'DBGM-00259 Uncaught exception, exiting process');
-  process.exit(1);
+  if (processArgs.startProcess) {
+    // child process - close its DB connection before exiting (eg. EPIPE when the API exits)
+    gracefulExit(1);
+    return;
+  }
+  // API process - let child processes close their DB connections first (once only)
+  if (apiCrashExitStarted) return;
+  apiCrashExitStarted = true;
+  let timer;
+  const timeout = new Promise(resolve => {
+    timer = setTimeout(resolve, 4500);
+    timer.unref();
+  });
+  Promise.race([Promise.resolve().then(() => closeAllChildProcesses()), timeout])
+    .catch(() => {})
+    .finally(() => {
+      clearTimeout(timer);
+      process.exit(1);
+    });
 });
 
 if (processArgs.startProcess) {
