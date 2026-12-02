@@ -32,6 +32,8 @@ const generateDeploySql = require('../shell/generateDeploySql');
 const { createTwoFilesPatch } = require('diff');
 const diff2htmlPage = require('../utility/diff2htmlPage');
 const processArgs = require('../utility/processArgs');
+const closeChildProcess = require('../utility/closeChildProcess');
+const { ensureParentNotShuttingDown } = closeChildProcess;
 const {
   testConnectionPermission,
   hasPermission,
@@ -218,7 +220,9 @@ module.exports = {
   },
 
   async ensureOpened(conid, database) {
+    ensureParentNotShuttingDown();
     return lock.acquire(`${conid}/${database}`, async () => {
+      ensureParentNotShuttingDown();
       const existing = this.opened.find(x => x.conid == conid && x.database == database);
       if (existing) return existing;
       const connection = await connections.getCore({ conid });
@@ -237,6 +241,7 @@ module.exports = {
         throw new MissingCredentialsError({ conid, redirectToDbLogin: true });
       }
       const globalSettings = await config.getSettings();
+      ensureParentNotShuttingDown();
       const subprocess = fork(
         global['API_PACKAGE'] || process.argv[1],
         [
@@ -783,11 +788,7 @@ module.exports = {
     if (existing) {
       existing.disconnected = true;
       if (kill) {
-        try {
-          existing.subprocess.kill();
-        } catch (err) {
-          logger.error(extractErrorLogData(err), 'DBGM-00117 Error killing subprocess');
-        }
+        closeChildProcess(existing.subprocess);
       }
       this.opened = this.opened.filter(x => x.conid != conid || x.database != database);
       this.closed[`${conid}/${database}`] = {

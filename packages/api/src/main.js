@@ -52,6 +52,7 @@ const startCloudUpgradeTimer = require('./utility/cloudUpgrade');
 const { isProApp } = require('./utility/checkLicense');
 const { getHealthStatus, getHealthStatusSprinx } = require('./utility/healthStatus');
 const { startCloudFiles } = require('./utility/cloudIntf');
+const { closeAllChildProcesses } = require('./utility/closeChildProcess');
 
 const logger = getLogger('main');
 
@@ -297,17 +298,7 @@ function start() {
     server.listen(port);
   }
 
-  function shutdown() {
-    logger.info('DBGM-00034 Shutting down DbGate API server');
-    server.close(() => {
-      logger.info('DBGM-00035 Server shut down, terminating');
-      process.exit(0);
-    });
-    setTimeout(() => {
-      logger.info('DBGM-00036 Server close timeout, terminating');
-      process.exit(0);
-    }, 1000);
-  }
+  const shutdown = createShutdownHandler(server);
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -318,6 +309,41 @@ function start() {
   }
 
   startCloudFiles();
+}
+
+/**
+ * Creates handler, which closes child processes (so that they close their DB connections) and the HTTP server,
+ * and then exits the process. Repeated calls don't start a second shutdown.
+ */
+function createShutdownHandler(server, { serverCloseTimeoutMs = 1000, forceExitTimeoutMs = 5000 } = {}) {
+  let shutdownPromise = null;
+
+  async function doShutdown() {
+    logger.info('DBGM-00034 Shutting down DbGate API server');
+    const forceExitTimer = setTimeout(() => {
+      logger.info('DBGM-00036 Server close timeout, terminating');
+      process.exit(0);
+    }, forceExitTimeoutMs);
+
+    const serverClosed = new Promise(resolve => {
+      // open keep-alive connections could block server.close
+      const timer = setTimeout(resolve, serverCloseTimeoutMs);
+      server.close(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
+    await Promise.all([closeAllChildProcesses(), serverClosed]);
+    clearTimeout(forceExitTimer);
+    logger.info('DBGM-00035 Server shut down, terminating');
+    process.exit(0);
+  }
+
+  return function shutdown() {
+    if (!shutdownPromise) shutdownPromise = doShutdown();
+    return shutdownPromise;
+  };
 }
 
 function useAllControllers(app, electron) {
@@ -350,4 +376,11 @@ function setElectronSender(electronSender) {
   socket.setElectronSender(electronSender);
 }
 
-module.exports = { start, useAllControllers, setElectronSender, configController: config };
+module.exports = {
+  start,
+  useAllControllers,
+  setElectronSender,
+  configController: config,
+  createShutdownHandler,
+  closeAllChildProcesses,
+};
