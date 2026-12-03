@@ -50,6 +50,7 @@
       isNative
       data-testid="SettingsModal_languageSelect"
       options={[
+        { value: 'ar', label: 'العربية' },
         { value: 'cs', label: 'Čeština' },
         { value: 'de', label: 'Deutsch' },
         { value: 'en', label: 'English' },
