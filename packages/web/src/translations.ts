@@ -9,6 +9,7 @@ import pt from '../../../translations/pt.json';
 import it from '../../../translations/it.json';
 import ja from '../../../translations/ja.json';
 import ko from '../../../translations/ko.json';
+import ar from '../../../translations/ar.json';
 
 import MessageFormat, { MessageFunction } from '@messageformat/core';
 import { getStringSettingsValue } from './settings/settingsTools';
@@ -27,6 +28,7 @@ const translations = {
   it,
   ja,
   ko,
+  ar,
 };
 const supportedLanguages = Object.keys(translations);
 
