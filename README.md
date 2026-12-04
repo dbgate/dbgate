@@ -101,6 +101,7 @@ DbGate is licensed under GPL-3.0 license and is free to use for any purpose.
 <a href="https://railway.com/deploy/dbgate"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="42"></a>
 <a href="https://elest.io/open-source/dbgate"><img src="https://elest.io/images/logos/deploy-to-elestio-btn.png" alt="Deploy on Elestio" height="42"></a>
 <a href="https://template.sealos.io/deploy?templateName=dbgate"><img src="https://raw.githubusercontent.com/labring-actions/templates/main/Deploy-on-Sealos.svg" alt="Deploy on Sealos" height="42"></a>
+<a href="https://appdonia.com/self-host/dbgate"><img src="https://appdonia.com/images/badges/deploy-on-appdonia.svg" alt="Deploy on Appdonia" height="42"></a>
 
 ## How to contribute
 
