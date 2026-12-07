@@ -302,6 +302,14 @@ module.exports = {
 
     if (stdinFilePath) {
       const inputStream = fs.createReadStream(stdinFilePath);
+      inputStream.on('error', err => {
+        this.dispatchMessage(runid, {
+          severity: 'error',
+          message: extractErrorMessage(err),
+        });
+        logger.error(extractErrorLogData(err), 'DBGM-00000 Caught error reading stdin file');
+        subprocess.stdin.destroy();
+      });
       inputStream.pipe(subprocess.stdin);
 
       subprocess.stdin.on('error', err => {
