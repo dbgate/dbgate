@@ -37,3 +37,28 @@ test('JSON scripts are checked before they run', async () => {
   await expect(runners.loadReader({ functionName: 'executeQuery', props: {} }, req)).rejects.toThrow('not allowed');
   expect(runners.startCore).not.toHaveBeenCalled();
 });
+
+test('nativeRunCore reports an unreadable stdinFilePath instead of crashing the process', async () => {
+  const socket = require('../utility/socket');
+  jest.spyOn(socket, 'emitOwned').mockImplementation(() => {});
+  jest.spyOn(runners, 'dispatchMessage').mockImplementation(() => {});
+  const uncaught = [];
+  const onUncaught = err => uncaught.push(err);
+  process.on('uncaughtException', onUncaught);
+  try {
+    runners.nativeRunCore('missing-stdin-run', {
+      command: process.execPath,
+      args: ['-e', 'process.stdin.resume()'],
+      stdinFilePath: '/nonexistent-dir/does-not-exist.sql',
+    });
+    await new Promise(resolve => setTimeout(resolve, 300));
+  } finally {
+    process.off('uncaughtException', onUncaught);
+    runners.opened.forEach(x => x.subprocess?.kill());
+  }
+  expect(uncaught).toEqual([]);
+  expect(runners.dispatchMessage).toHaveBeenCalledWith(
+    'missing-stdin-run',
+    expect.objectContaining({ severity: 'error', message: expect.stringContaining('ENOENT') })
+  );
+});
