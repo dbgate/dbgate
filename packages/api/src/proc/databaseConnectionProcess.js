@@ -84,6 +84,7 @@ function finishLoadingModel() {
 }
 
 async function handleFullRefresh() {
+  await waitConnected();
   if (storedConnection.useSeparateSchemas && !isCompositeDbName(dbhan?.database)) {
     resolveAnalysedPromises();
     // skip loading DB structure
@@ -104,6 +105,7 @@ async function handleFullRefresh() {
 }
 
 async function handleIncrementalRefresh(forceSend) {
+  await waitConnected();
   if (storedConnection.useSeparateSchemas && !isCompositeDbName(dbhan?.database)) {
     resolveAnalysedPromises();
     // skip loading DB structure
