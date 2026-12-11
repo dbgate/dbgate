@@ -9,6 +9,7 @@ select
 	col.CHARACTER_MAXIMUM_LENGTH as charMaxLength,
 	col.NUMERIC_PRECISION as precision,
 	col.NUMERIC_SCALE as scale,
+	col.DATETIME_PRECISION as datetimePrecision,
 	col.COLUMN_DEFAULT
 FROM sys.objects o 
 INNER JOIN sys.schemas u ON u.schema_id=o.schema_id 
