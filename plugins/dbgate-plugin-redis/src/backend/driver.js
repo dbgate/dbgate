@@ -431,20 +431,27 @@ const driver = {
     return createBulkInsertStreamBase(this, stream, dbhan, name, options);
   },
   async info(dbhan) {
-    const info = await dbhan.client.info();
-    return _.fromPairs(
-      info
-        .split('\n')
-        .filter((x) => x.trim() && !x.trim().startsWith('#'))
-        .map((x) => x.split(':'))
-    );
+    try {
+      const info = await dbhan.client.info();
+      return _.fromPairs(
+        info
+          .split('\n')
+          .filter((x) => x.trim() && !x.trim().startsWith('#'))
+          .map((x) => x.split(':'))
+      );
+    } catch (err) {
+      if (err?.message && err.message.includes('NOPERM')) {
+        return {};
+      }
+      throw err;
+    }
   },
   async getVersion(dbhan) {
     const info = await this.info(dbhan);
 
     return {
-      version: info.redis_version,
-      versionText: `Redis ${info.redis_version}`,
+      version: info.redis_version || '',
+      versionText: info.redis_version ? `Redis ${info.redis_version}` : 'Redis',
     };
   },
   async listDatabases(dbhan) {
