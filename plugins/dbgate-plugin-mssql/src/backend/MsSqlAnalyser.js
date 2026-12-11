@@ -32,13 +32,23 @@ function simplifyComutedExpression(expr) {
   return expr;
 }
 
-function getFullDataTypeName({ dataType, charMaxLength, numericScale, numericPrecision }) {
+const DATETIME_TYPES_WITH_PRECISION = ['datetime2', 'datetimeoffset', 'time'];
+
+function getFullDataTypeName({ dataType, charMaxLength, numericScale, numericPrecision, scale, datetimePrecision }) {
   let fullDataType = dataType;
   if (charMaxLength && isTypeString(dataType)) {
     fullDataType = `${dataType}(${charMaxLength < 0 ? 'MAX' : charMaxLength})`;
   }
   if (numericPrecision && numericScale && isTypeNumeric(dataType)) {
     fullDataType = `${dataType}(${numericPrecision},${numericScale})`;
+  }
+  const dtPrecision = datetimePrecision ?? scale;
+  if (
+    dtPrecision != null &&
+    typeof dataType === 'string' &&
+    DATETIME_TYPES_WITH_PRECISION.includes(dataType.toLowerCase())
+  ) {
+    fullDataType = `${dataType}(${dtPrecision})`;
   }
 
   return fullDataType;
@@ -52,6 +62,8 @@ function getColumnInfo({
   charMaxLength,
   numericPrecision,
   numericScale,
+  scale,
+  datetimePrecision,
   defaultValue,
   defaultConstraint,
   computedExpression,
@@ -63,6 +75,8 @@ function getColumnInfo({
     charMaxLength,
     numericPrecision,
     numericScale,
+    scale,
+    datetimePrecision,
   });
 
   if (defaultValue) {
