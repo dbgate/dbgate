@@ -1,6 +1,8 @@
 import { ColumnInfo } from './dbinfo';
 
 export interface SqlDialect {
+  // supports aggregated charts from tables (GROUP BY in database, TRUNC:* date transforms)
+  supportsTableCharts?: boolean;
   rangeSelect?: boolean;
   limitSelect?: boolean;
   ilike?: boolean;

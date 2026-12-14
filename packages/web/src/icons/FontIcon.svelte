@@ -86,6 +86,8 @@
 
     'icon window-restore': 'mdi mdi-window-restore',
     'icon window-maximize': 'mdi mdi-window-maximize',
+    'icon arrow-expand': 'mdi mdi-arrow-expand',
+    'icon arrow-collapse': 'mdi mdi-arrow-collapse',
     'icon window-close': 'mdi mdi-window-close',
     'icon window-minimize': 'mdi mdi-window-minimize',
     'img dbgate': 'mdi mdi-database color-icon-gold',

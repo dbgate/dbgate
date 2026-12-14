@@ -73,6 +73,30 @@ class MsSqlDumper extends SqlDumper {
           dumpExpr
         );
         break;
+      case 'TRUNC:YEAR':
+        this.put('^convert(^varchar(19), ^datefromparts(^year(%c), 1, 1), 120)', dumpExpr);
+        break;
+      case 'TRUNC:MONTH':
+        this.put('^convert(^varchar(19), ^datefromparts(^year(%c), ^month(%c), 1), 120)', dumpExpr, dumpExpr);
+        break;
+      case 'TRUNC:WEEK':
+        // Monday as first day of week, independent on @@DATEFIRST
+        this.put(
+          '^convert(^varchar(19), ^dateadd(^day, -((^datepart(^weekday, %c) + @@DATEFIRST - 2) %s 7), ^cast(%c ^as ^date)), 120)',
+          dumpExpr,
+          '%',
+          dumpExpr
+        );
+        break;
+      case 'TRUNC:DAY':
+        this.put('^convert(^varchar(19), ^cast(%c ^as ^date), 120)', dumpExpr);
+        break;
+      case 'TRUNC:HOUR':
+        this.put('^convert(^varchar(19), ^dateadd(^hour, ^datediff(^hour, 0, %c), 0), 120)', dumpExpr);
+        break;
+      case 'TRUNC:MINUTE':
+        this.put('^convert(^varchar(19), ^dateadd(^minute, ^datediff(^minute, 0, %c), 0), 120)', dumpExpr);
+        break;
       default:
         dumpExpr();
         break;

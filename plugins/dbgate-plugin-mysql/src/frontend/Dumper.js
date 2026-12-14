@@ -21,6 +21,30 @@ class Dumper extends SqlDumper {
       case 'GROUP:DAY':
         this.put("^date_format(%c, '%s')", dumpExpr, '%Y-%m-%d');
         break;
+      case 'TRUNC:YEAR':
+        this.put("^date_format(%c, '%s')", dumpExpr, '%Y-01-01 00:00:00');
+        break;
+      case 'TRUNC:MONTH':
+        this.put("^date_format(%c, '%s')", dumpExpr, '%Y-%m-01 00:00:00');
+        break;
+      case 'TRUNC:WEEK':
+        // weekday() - Monday = 0
+        this.put(
+          "^date_format(^date_sub(%c, ^interval ^weekday(%c) ^day), '%s')",
+          dumpExpr,
+          dumpExpr,
+          '%Y-%m-%d 00:00:00'
+        );
+        break;
+      case 'TRUNC:DAY':
+        this.put("^date_format(%c, '%s')", dumpExpr, '%Y-%m-%d 00:00:00');
+        break;
+      case 'TRUNC:HOUR':
+        this.put("^date_format(%c, '%s')", dumpExpr, '%Y-%m-%d %H:00:00');
+        break;
+      case 'TRUNC:MINUTE':
+        this.put("^date_format(%c, '%s')", dumpExpr, '%Y-%m-%d %H:%i:00');
+        break;
       default:
         dumpExpr();
         break;

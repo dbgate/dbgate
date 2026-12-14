@@ -7,6 +7,7 @@ const spatialTypes = ['GEOGRAPHY'];
 
 /** @type {import('dbgate-types').SqlDialect} */
 const dialect = {
+  supportsTableCharts: true,
   limitSelect: true,
   rangeSelect: true,
   topRecords: true,

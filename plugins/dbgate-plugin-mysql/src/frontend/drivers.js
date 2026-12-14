@@ -21,6 +21,7 @@ const spatialTypes = [
 
 /** @type {import('dbgate-types').SqlDialect} */
 const dialect = {
+  supportsTableCharts: true,
   rangeSelect: true,
   stringEscapeChar: '\\',
   fallbackDataType: 'longtext',

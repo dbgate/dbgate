@@ -18,6 +18,22 @@ class Dumper extends SqlDumper {
   // oracle uses implicit transactions
   beginTransaction() {}
 
+  transform(type, dumpExpr) {
+    const truncFormats = {
+      'TRUNC:YEAR': 'YYYY',
+      'TRUNC:MONTH': 'MM',
+      'TRUNC:WEEK': 'IW',
+      'TRUNC:DAY': 'DD',
+      'TRUNC:HOUR': 'HH24',
+      'TRUNC:MINUTE': 'MI',
+    };
+    if (truncFormats[type]) {
+      this.put("^to_char(^trunc(%c, '%s'), '%s')", dumpExpr, truncFormats[type], 'YYYY-MM-DD HH24:MI:SS');
+      return;
+    }
+    super.transform(type, dumpExpr);
+  }
+
   columnDefinition(col, options) {
     if (col.autoIncrement) {
       super.columnType(col.dataType);

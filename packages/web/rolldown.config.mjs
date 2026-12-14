@@ -142,19 +142,6 @@ export default defineConfig([
         },
       },
 
-      // Resolve chart.js/dist to chart.js (not exported in package.json exports field)
-      {
-        name: 'resolve-chartjs-dist',
-        resolveId: {
-          filter: { id: /chart\.js\/dist/ },
-          handler(source) {
-            if (source === 'chart.js/dist') {
-              return this.resolve('chart.js', undefined, { skipSelf: true });
-            }
-          },
-        },
-      },
-
       copy({
         targets: [
           {

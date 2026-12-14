@@ -1,4 +1,25 @@
-export type ChartTypeEnum = 'bar' | 'line' | 'timeline' | 'pie' | 'polarArea';
+export type ChartTypeEnum =
+  | 'bar'
+  | 'horizontalBar'
+  | 'line'
+  | 'timeline'
+  | 'area'
+  | 'pie'
+  | 'doughnut'
+  | 'polarArea';
+
+export const PIE_LIKE_CHART_TYPES: ChartTypeEnum[] = ['pie', 'doughnut', 'polarArea'];
+
+export function isPieLikeChartType(chartType: ChartTypeEnum) {
+  return PIE_LIKE_CHART_TYPES.includes(chartType);
+}
+
+/** chart types, where each value can be displayed either as bars or as a line (combo chart) */
+export const COMBO_CHART_TYPES: ChartTypeEnum[] = ['bar', 'line', 'timeline', 'area'];
+
+export function isComboChartType(chartType: ChartTypeEnum) {
+  return COMBO_CHART_TYPES.includes(chartType);
+}
 export type ChartXTransformFunction =
   | 'identity'
   | 'date:minute'
@@ -9,6 +30,10 @@ export type ChartXTransformFunction =
   | 'date:year';
 export type ChartYAggregateFunction = 'sum' | 'first' | 'last' | 'min' | 'max' | 'count' | 'avg';
 export type ChartDataLabelFormatter = 'number' | 'size:bytes' | 'size:kb' | 'size:mb' | 'size:gb';
+export type ChartPaletteEnum = 'categorical' | 'monochrome' | 'warm' | 'diverging';
+export type ChartLegendPosition = 'top' | 'right' | 'bottom' | 'hidden';
+export type ChartDataLabelPosition = 'inside' | 'end' | 'outside';
+export type ChartTooltipMode = 'item' | 'axis';
 
 export const ChartConstDefaults = {
   sortOrder: ' asc',
@@ -45,6 +70,23 @@ export interface ChartYFieldDefinition {
   field: string;
   title?: string;
   aggregateFunction: ChartYAggregateFunction;
+  // combo charts - overrides the series type given by chart type
+  displayAs?: 'bar' | 'line';
+}
+
+export interface ChartAxisDefinition {
+  title?: string;
+  showTitle?: boolean;
+  labelRotation?: number; // degrees, X axis only
+  min?: number; // Y axis only
+  max?: number; // Y axis only
+  logScale?: boolean; // Y axis only
+  beginAtZero?: boolean; // Y axis only, default true
+}
+
+export interface ChartReferenceLine {
+  value: number;
+  label?: string;
 }
 
 export interface ChartDefinition {
@@ -61,6 +103,27 @@ export interface ChartDefinition {
 
   useDataLabels?: boolean;
   dataLabelFormatter?: ChartDataLabelFormatter;
+
+  // presentation settings (do not affect data processing)
+  showTitle?: boolean; // default true
+  subtitle?: string;
+  stacked?: boolean;
+  stackPercent?: boolean;
+  smoothLines?: boolean;
+  palette?: ChartPaletteEnum;
+  legendPosition?: ChartLegendPosition;
+  showGridLines?: boolean;
+  showTotals?: boolean;
+  animate?: boolean;
+  barWidthPercent?: number;
+  barBorderRadius?: number;
+  dataLabelPosition?: ChartDataLabelPosition;
+  valueSuffix?: string;
+  tooltipMode?: ChartTooltipMode;
+  xAxis?: ChartAxisDefinition;
+  yAxis?: ChartAxisDefinition;
+  useSecondaryYAxis?: boolean;
+  referenceLines?: ChartReferenceLine[];
 }
 
 export interface ChartDateParsed {
@@ -77,6 +140,10 @@ export interface ChartDateParsed {
 export interface ChartAvailableColumn {
   field: string;
   dataType: 'none' | 'string' | 'number' | 'date' | 'mixed';
+  // display name, when different from field (eg. column of a table joined via foreign key)
+  title?: string;
+  // number of joins needed to reach the column (0 or undefined = column of the base table)
+  depth?: number;
 }
 
 export interface ProcessedChart {
@@ -97,6 +164,8 @@ export interface ProcessedChart {
   topDistinctValues: { [key: string]: Set<any> }; // key is the field, value is the set of distinct values
   availableColumns: ChartAvailableColumn[];
   errorMessage?: string; // error message if there was an error processing the chart
+  pieOtherBucketKey?: string; // key of pie slice with grouped small values (displayed in neutral color)
+  averageCounts?: { [bucketKey: string]: { [valueKey: string]: number } }; // used only during processing (weighted average of pie "Other")
 
   definition: ChartDefinition;
 }

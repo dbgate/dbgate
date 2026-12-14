@@ -20,6 +20,19 @@ class Dumper extends SqlDumper {
       case 'GROUP:DAY':
         this.put("^to_char(%c, '%s')", dumpExpr, 'YYYY-MM-DD');
         break;
+      case 'TRUNC:YEAR':
+      case 'TRUNC:MONTH':
+      case 'TRUNC:WEEK':
+      case 'TRUNC:DAY':
+      case 'TRUNC:HOUR':
+      case 'TRUNC:MINUTE':
+        this.put(
+          "^to_char(^date_trunc('%s', %c), '%s')",
+          type.substring('TRUNC:'.length).toLowerCase(),
+          dumpExpr,
+          'YYYY-MM-DD HH24:MI:SS'
+        );
+        break;
       default:
         dumpExpr();
         break;

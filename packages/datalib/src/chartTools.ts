@@ -9,7 +9,17 @@ import {
   ChartYFieldDefinition,
   ProcessedChart,
 } from './chartDefinitions';
-import { addMinutes, addHours, addDays, addMonths, addWeeks, addYears, getWeek } from 'date-fns';
+import {
+  addMinutes,
+  addHours,
+  addDays,
+  addMonths,
+  addWeeks,
+  addYears,
+  getWeek,
+  getWeekYear,
+  startOfWeek,
+} from 'date-fns';
 
 export function getChartDebugPrint(chart: ProcessedChart) {
   let res = '';
@@ -111,6 +121,29 @@ function pad2Digits(number) {
   return ('00' + number).slice(-2);
 }
 
+function jsDateToChartDate(date: Date): ChartDateParsed {
+  return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+}
+
+function chartDateToJsDate(value: ChartDateParsed) {
+  return new Date(value.year, (value.month ?? 1) - 1, value.day ?? 1);
+}
+
+/**
+ * Week bucket is represented by the first day of the week (weeks start on Sunday, as date-fns getWeek), so the
+ * timeline can be filled by adding 7 days. Year of the week can differ from the calendar year
+ * (eg. 2024-12-31 is in week 1 of 2025).
+ */
+function getChartWeekStart(value: ChartDateParsed): ChartDateParsed {
+  const start = startOfWeek(chartDateToJsDate(value));
+  return { ...jsDateToChartDate(start), week: getWeek(start) };
+}
+
+function getChartWeekKey(value: ChartDateParsed) {
+  const date = chartDateToJsDate(value);
+  return `${getWeekYear(date)}@${pad2Digits(getWeek(date))}`;
+}
+
 export function stringifyChartDate(value: ChartDateParsed, transform: ChartXTransformFunction): string {
   switch (transform) {
     case 'date:year':
@@ -118,7 +151,7 @@ export function stringifyChartDate(value: ChartDateParsed, transform: ChartXTran
     case 'date:month':
       return `${value.year}-${pad2Digits(value.month)}`;
     case 'date:week':
-      return `${value.year}@${pad2Digits(getWeek(new Date(value.year, (value.month ?? 1) - 1, value.day ?? 1)))}`;
+      return getChartWeekKey(value);
     case 'date:day':
       return `${value.year}-${pad2Digits(value.month)}-${pad2Digits(value.day)}`;
     case 'date:hour':
@@ -149,8 +182,7 @@ export function incrementChartDate(value: ChartDateParsed, transform: ChartXTran
       newDateRepresentation = addMonths(dateRepresentation, 1);
       break;
     case 'date:week':
-      newDateRepresentation = addWeeks(dateRepresentation, 1);
-      break;
+      return getChartWeekStart(jsDateToChartDate(addWeeks(dateRepresentation, 1)));
     case 'date:day':
       newDateRepresentation = addDays(dateRepresentation, 1);
       break;
@@ -168,11 +200,6 @@ export function incrementChartDate(value: ChartDateParsed, transform: ChartXTran
       return {
         year: newDateRepresentation.getFullYear(),
         month: newDateRepresentation.getMonth() + 1,
-      };
-    case 'date:week':
-      return {
-        year: newDateRepresentation.getFullYear(),
-        week: getWeek(newDateRepresentation),
       };
     case 'date:day':
       return {
@@ -243,14 +270,11 @@ export function computeChartBucketKey(
           month: dateParsed.month,
         },
       ];
-    case 'date:week':
-      return [
-        dateParsed ? `${dateParsed.year}@${pad2Digits(dateParsed.week)}` : null,
-        {
-          year: dateParsed.year,
-          week: dateParsed.week,
-        },
-      ];
+    case 'date:week': {
+      if (!dateParsed) return [null, null];
+      const weekStart = getChartWeekStart(dateParsed);
+      return [getChartWeekKey(weekStart), weekStart];
+    }
     case 'date:day':
       return [
         dateParsed ? `${dateParsed.year}-${pad2Digits(dateParsed.month)}-${pad2Digits(dateParsed.day)}` : null,
@@ -306,7 +330,9 @@ export function computeDateBucketDistance(
     case 'date:month':
       return (end.year - begin.year) * 12 + (end.month - begin.month);
     case 'date:week':
-      return (end.year - begin.year) * 52 + (end.week - begin.week);
+      return Math.round(
+        (chartDateToJsDate(end).getTime() - chartDateToJsDate(begin).getTime()) / (7 * 24 * 3600 * 1000)
+      );
     case 'date:day':
       return (
         (end.year - begin.year) * 365 +
@@ -345,7 +371,7 @@ export function compareChartDatesParsed(
     case 'date:month':
       return a.year === b.year ? a.month - b.month : a.year - b.year;
     case 'date:week':
-      return a.year === b.year ? a.week - b.week : a.year - b.year;
+      return chartDateToJsDate(a).getTime() - chartDateToJsDate(b).getTime();
     case 'date:day':
       return a.year === b.year && a.month === b.month
         ? a.day - b.day
@@ -437,7 +463,8 @@ function getParentKeyParsed(date: ChartDateParsed, transform: ChartXTransformFun
     case 'date:month':
       return { year: date.year };
     case 'date:week':
-      return { year: date.week };
+      // the same year as in the week bucket key
+      return { year: getWeekYear(chartDateToJsDate(date)) };
     case 'date:day':
       return { year: date.year, month: date.month };
     case 'date:hour':
@@ -536,13 +563,45 @@ export function autoAggregateCompactTimelineChart(chart: ProcessedChart) {
   }
 }
 
+/**
+ * Key of the value in chart buckets. It is the field name; when the same field is used more times
+ * (eg. SUM and AVG of the same column), the aggregate function is added, so the values don't overwrite each other.
+ */
+export function getChartValueKey(ydef: ChartYFieldDefinition, ydefs: ChartYFieldDefinition[]): string {
+  const sameField = (ydefs ?? []).filter(y => y.field == ydef.field);
+  if (sameField.length <= 1) return ydef.field;
+  return `${ydef.field}::${ydef.aggregateFunction}`;
+}
+
+/** AVG is aggregated as [sum, count] pairs (they can be merged when buckets are compacted) - converts them to numbers */
+export function finalizeChartAverages(chart: ProcessedChart) {
+  for (const ydef of chart.definition.ydefs) {
+    if (ydef.aggregateFunction != 'avg') continue;
+    const valueKey = getChartValueKey(ydef, chart.definition.ydefs);
+    for (const [bucketKey, bucket] of Object.entries(chart.buckets ?? {})) {
+      const value = bucket?.[valueKey];
+      if (Array.isArray(value)) {
+        bucket[valueKey] = value[1] ? value[0] / value[1] : null;
+        if (!chart.averageCounts) chart.averageCounts = {};
+        if (!chart.averageCounts[bucketKey]) chart.averageCounts[bucketKey] = {};
+        chart.averageCounts[bucketKey][valueKey] = value[1];
+      }
+    }
+  }
+}
+
 export function aggregateChartNumericValuesFromSource(
   chart: ProcessedChart,
   bucketKey: string,
   numericColumns: { [key: string]: number },
   row: any
 ) {
+  // the same column with the same aggregate can be added more times - its value is aggregated only once
+  const handledValueKeys = new Set<string>();
   for (const ydef of chart.definition.ydefs) {
+    const valueKey = getChartValueKey(ydef, chart.definition.ydefs);
+    if (handledValueKeys.has(valueKey)) continue;
+    handledValueKeys.add(valueKey);
     if (numericColumns[ydef.field] == null && ydef.field != '__count') {
       if (row[ydef.field]) {
         chart.invalidYRows[ydef.field] = (chart.invalidYRows[ydef.field] || 0) + 1; // increment invalid row count if the field is not numeric
@@ -562,46 +621,46 @@ export function aggregateChartNumericValuesFromSource(
 
     switch (ydef.aggregateFunction) {
       case 'sum':
-        chart.buckets[bucketKey][ydef.field] =
-          (chart.buckets[bucketKey][ydef.field] || 0) + (numericColumns[ydef.field] || 0);
+        chart.buckets[bucketKey][valueKey] =
+          (chart.buckets[bucketKey][valueKey] || 0) + (numericColumns[ydef.field] || 0);
         break;
       case 'first':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = numericColumns[ydef.field];
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = numericColumns[ydef.field];
         }
         break;
       case 'last':
-        chart.buckets[bucketKey][ydef.field] = numericColumns[ydef.field];
+        chart.buckets[bucketKey][valueKey] = numericColumns[ydef.field];
         break;
       case 'min':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = numericColumns[ydef.field];
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = numericColumns[ydef.field];
         } else {
-          chart.buckets[bucketKey][ydef.field] = Math.min(
-            chart.buckets[bucketKey][ydef.field],
+          chart.buckets[bucketKey][valueKey] = Math.min(
+            chart.buckets[bucketKey][valueKey],
             numericColumns[ydef.field]
           );
         }
         break;
       case 'max':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = numericColumns[ydef.field];
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = numericColumns[ydef.field];
         } else {
-          chart.buckets[bucketKey][ydef.field] = Math.max(
-            chart.buckets[bucketKey][ydef.field],
+          chart.buckets[bucketKey][valueKey] = Math.max(
+            chart.buckets[bucketKey][valueKey],
             numericColumns[ydef.field]
           );
         }
         break;
       case 'count':
-        chart.buckets[bucketKey][ydef.field] = (chart.buckets[bucketKey][ydef.field] || 0) + 1;
+        chart.buckets[bucketKey][valueKey] = (chart.buckets[bucketKey][valueKey] || 0) + 1;
         break;
       case 'avg':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = [numericColumns[ydef.field], 1]; // [sum, count]
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = [numericColumns[ydef.field], 1]; // [sum, count]
         } else {
-          chart.buckets[bucketKey][ydef.field][0] += numericColumns[ydef.field];
-          chart.buckets[bucketKey][ydef.field][1] += 1;
+          chart.buckets[bucketKey][valueKey][0] += numericColumns[ydef.field];
+          chart.buckets[bucketKey][valueKey][1] += 1;
         }
         break;
     }
@@ -613,8 +672,12 @@ export function aggregateChartNumericValuesFromChild(
   bucketKey: string,
   childBucketValues: { [key: string]: any }
 ) {
+  const handledValueKeys = new Set<string>();
   for (const ydef of chart.definition.ydefs) {
-    if (childBucketValues[ydef.field] == undefined) {
+    const valueKey = getChartValueKey(ydef, chart.definition.ydefs);
+    if (handledValueKeys.has(valueKey)) continue;
+    handledValueKeys.add(valueKey);
+    if (childBucketValues[valueKey] == undefined) {
       continue; // skip if the field is not present in the child bucket
     }
     if (!chart.buckets[bucketKey]) {
@@ -623,35 +686,35 @@ export function aggregateChartNumericValuesFromChild(
     switch (ydef.aggregateFunction) {
       case 'sum':
       case 'count':
-        chart.buckets[bucketKey][ydef.field] =
-          (chart.buckets[bucketKey][ydef.field] || 0) + (childBucketValues[ydef.field] || 0);
+        chart.buckets[bucketKey][valueKey] =
+          (chart.buckets[bucketKey][valueKey] || 0) + (childBucketValues[valueKey] || 0);
         break;
       case 'min':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = childBucketValues[ydef.field];
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = childBucketValues[valueKey];
         } else {
-          chart.buckets[bucketKey][ydef.field] = Math.min(
-            chart.buckets[bucketKey][ydef.field],
-            childBucketValues[ydef.field]
+          chart.buckets[bucketKey][valueKey] = Math.min(
+            chart.buckets[bucketKey][valueKey],
+            childBucketValues[valueKey]
           );
         }
         break;
       case 'max':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = childBucketValues[ydef.field];
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = childBucketValues[valueKey];
         } else {
-          chart.buckets[bucketKey][ydef.field] = Math.max(
-            chart.buckets[bucketKey][ydef.field],
-            childBucketValues[ydef.field]
+          chart.buckets[bucketKey][valueKey] = Math.max(
+            chart.buckets[bucketKey][valueKey],
+            childBucketValues[valueKey]
           );
         }
         break;
       case 'avg':
-        if (chart.buckets[bucketKey][ydef.field] === undefined) {
-          chart.buckets[bucketKey][ydef.field] = childBucketValues[ydef.field];
+        if (chart.buckets[bucketKey][valueKey] === undefined) {
+          chart.buckets[bucketKey][valueKey] = childBucketValues[valueKey];
         } else {
-          chart.buckets[bucketKey][ydef.field][0] += childBucketValues[ydef.field][0];
-          chart.buckets[bucketKey][ydef.field][1] += childBucketValues[ydef.field][1];
+          chart.buckets[bucketKey][valueKey][0] += childBucketValues[valueKey][0];
+          chart.buckets[bucketKey][valueKey][1] += childBucketValues[valueKey][1];
         }
         break;
       case 'first':
@@ -697,8 +760,9 @@ export function getChartYRange(chart: ProcessedChart, ydef: ChartYFieldDefinitio
   let min = null;
   let max = null;
 
+  const valueKey = getChartValueKey(ydef, chart.definition.ydefs);
   for (const obj of Object.values(chart.buckets)) {
-    const value = obj[ydef.field];
+    const value = obj[valueKey];
     if (value != null) {
       if (min === null || value < min) {
         min = value;

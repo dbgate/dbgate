@@ -17,6 +17,43 @@ class Dumper extends SqlDumper {
     this.putCmd('^delete ^from %f', name);
   }
 
+  transform(type, dumpExpr) {
+    const truncFormats = {
+      'TRUNC:YEAR': '%Y-01-01 00:00:00',
+      'TRUNC:MONTH': '%Y-%m-01 00:00:00',
+      'TRUNC:DAY': '%Y-%m-%d 00:00:00',
+      'TRUNC:HOUR': '%Y-%m-%d %H:00:00',
+      'TRUNC:MINUTE': '%Y-%m-%d %H:%M:00',
+    };
+    const dumpDateValue = () => this.putChartDateValue(dumpExpr);
+    if (type == 'TRUNC:WEEK') {
+      // 'weekday 0' = next Sunday (or the same day), then back to Monday
+      this.put("^strftime('%s', %c, 'weekday 0', '-6 days')", '%Y-%m-%d 00:00:00', dumpDateValue);
+      return;
+    }
+    if (truncFormats[type]) {
+      this.put("^strftime('%s', %c)", truncFormats[type], dumpDateValue);
+      return;
+    }
+    super.transform(type, dumpExpr);
+  }
+
+  // SQLite has no date type - dates are stored as text, or as Unix time in seconds or milliseconds (number);
+  // small numbers are left as they are (julian day numbers)
+  putChartDateValue(dumpExpr) {
+    this.put(
+      "^case ^when ^typeof(%c) ^in ('integer', 'real') ^and %c > 100000000000 ^then ^datetime(%c / 1000, 'unixepoch') " +
+        "^when ^typeof(%c) ^in ('integer', 'real') ^and %c > 100000000 ^then ^datetime(%c, 'unixepoch') ^else %c ^end",
+      dumpExpr,
+      dumpExpr,
+      dumpExpr,
+      dumpExpr,
+      dumpExpr,
+      dumpExpr,
+      dumpExpr
+    );
+  }
+
   selectScopeIdentity() {
     this.put('^select last_insert_rowid()');
   }

@@ -15,6 +15,7 @@ function getDatabaseFileLabel(databaseFile) {
 
 /** @type {import('dbgate-types').SqlDialect} */
 const dialect = {
+  supportsTableCharts: true,
   limitSelect: true,
   rangeSelect: true,
   offsetFetchRangeSyntax: false,

@@ -8,6 +8,8 @@
   export let isSplitter = true;
   export let initialValue = undefined;
   export let hideFirst = false;
+  /** hides the first child, but keeps it mounted (preserves editor state) */
+  export let hideFirstKeepMounted = false;
 
   export let allowCollapseChild1 = false;
   export let allowCollapseChild2 = false;
@@ -26,7 +28,9 @@
   {#if !hideFirst}
     <div
       class="child1"
-      style={isSplitter
+      style={hideFirstKeepMounted
+        ? 'display:none'
+        : isSplitter
         ? collapsed1
           ? 'display:none'
           : collapsed2
@@ -41,7 +45,7 @@
     {#if !hideFirst}
       <div
         class={'vertical-split-handle'}
-        style={collapsed1 || collapsed2 ? 'display:none' : ''}
+        style={collapsed1 || collapsed2 || hideFirstKeepMounted ? 'display:none' : ''}
         use:splitterDrag={'clientY'}
         on:resizeSplitter={e => {
           size += e.detail;
@@ -57,7 +61,7 @@
     </div>
   {/if}
 
-  {#if allowCollapseChild1 && !collapsed2 && isSplitter}
+  {#if allowCollapseChild1 && !collapsed2 && isSplitter && !hideFirstKeepMounted}
     {#if collapsed1}
       <div
         class="collapse"
@@ -81,7 +85,7 @@
     {/if}
   {/if}
 
-  {#if allowCollapseChild2 && !collapsed1 && isSplitter}
+  {#if allowCollapseChild2 && !collapsed1 && isSplitter && !hideFirstKeepMounted}
     {#if collapsed2}
       <div
         class="collapse"

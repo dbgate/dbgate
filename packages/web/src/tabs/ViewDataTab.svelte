@@ -67,6 +67,9 @@
   import createActivator from '../utility/createActivator';
   import { _t } from '../translations';
   import { isProApp } from '../utility/proTools';
+  import hasPermission from '../utility/hasPermission';
+  import openTableChart from '../charts/openTableChart';
+  import { getActiveGridFilters, getActiveMultiColumnFilter, supportsTableCharts } from '../charts/tableChartTools';
   import { getNumberIcon } from '../icons/FontIcon.svelte';
   import useEditorData from '../query/useEditorData';
   import { markTabSaved, markTabUnsaved } from '../utility/common';
@@ -272,6 +275,26 @@
       />
       <ToolStripExportButton {quickExportHandlerRef} />
       <ToolStripCommandButton command="dataGrid.fetchAll" hideDisabled />
+      {#if isProApp() && hasPermission('dbops/charts') && supportsTableCharts(findEngineDriver($connection, $extensions))}
+        <ToolStripButton
+          icon="icon chart"
+          title={_t('tableData.openChartTitle', { defaultMessage: 'Chart from filtered data, aggregated in the database' })}
+          on:click={() =>
+            openTableChart({
+              conid,
+              database,
+              schemaName,
+              pureName,
+              // ViewDataTab displays both views and materialized views
+              objectTypeField: objectTypeField == 'matviews' ? 'matviews' : 'views',
+              filters: getActiveGridFilters($config),
+              ignoredMultiColumnFilter: getActiveMultiColumnFilter($config),
+              expandedColumns: $config.expandedColumns ?? [],
+            })}
+          data-testid="ViewDataTab_openChart">{_t('datagrid.openChart', { defaultMessage: 'Open chart' })}</ToolStripButton
+        >
+      {/if}
+
       <ToolStripCommandButton command="dataGrid.toggleCellDataView" hideDisabled />
     </svelte:fragment>
   </ToolStripContainer>

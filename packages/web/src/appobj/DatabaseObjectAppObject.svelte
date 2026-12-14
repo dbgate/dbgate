@@ -97,6 +97,7 @@
     isExport?: boolean;
     isImport?: boolean;
     isActiveChart?: boolean;
+    isTableChart?: boolean;
     isShowSql?: boolean;
     scriptTemplate?: string;
     sqlGeneratorProps?: any;
@@ -129,6 +130,12 @@
             forceNewTab: true,
             icon: 'img perspective',
           },
+          isProApp() &&
+            hasPermission('dbops/charts') &&
+            driver?.dialect?.supportsTableCharts && {
+              label: _t('dbObject.showChart', { defaultMessage: 'Show chart' }),
+              isTableChart: true,
+            },
           createScriptTemplatesSubmenu('tables'),
           {
             label: _t('dbObject.sqlGenerator', { defaultMessage: 'SQL generator' }),
@@ -226,6 +233,12 @@
             forceNewTab: true,
             icon: 'img perspective',
           },
+          isProApp() &&
+            hasPermission('dbops/charts') &&
+            driver?.dialect?.supportsTableCharts && {
+              label: _t('dbObject.showChart', { defaultMessage: 'Show chart' }),
+              isTableChart: true,
+            },
           createScriptTemplatesSubmenu('views'),
           {
             label: _t('dbObject.sqlGenerator', { defaultMessage: 'SQL generator' }),
@@ -272,6 +285,12 @@
           {
             divider: true,
           },
+          isProApp() &&
+            hasPermission('dbops/charts') &&
+            driver?.dialect?.supportsTableCharts && {
+              label: _t('dbObject.showChart', { defaultMessage: 'Show chart' }),
+              isTableChart: true,
+            },
           hasPermission('dbops/model/edit') && {
             label: _t('dbObject.dropView', { defaultMessage: 'Drop view' }),
             isDrop: true,
@@ -481,6 +500,7 @@
   function getMenuUsageAction(menu): string {
     if (menu.isQueryDesigner) return 'design_query';
     if (menu.isDiagram) return 'show_diagram';
+    if (menu.isTableChart) return 'show_chart';
     if (menu.sqlGeneratorProps) return 'sql_generator';
     if (menu.isDrop || menu.isDropCollection) return 'drop';
     if (menu.isDisableEvent) return 'disable_event';
@@ -535,6 +555,14 @@
           },
         }
       );
+    } else if (menu.isTableChart) {
+      openTableChart({
+        conid: data.conid,
+        database: data.database,
+        schemaName: data.schemaName,
+        pureName: data.pureName,
+        objectTypeField: data.objectTypeField,
+      });
     } else if (menu.isDiagram) {
       openNewTab(
         {
@@ -1110,6 +1138,7 @@
   import formatFileSize from '../utility/formatFileSize';
   import { createTableRestoreScript } from '../utility/tableRestoreScript';
   import newQuery from '../query/newQuery';
+  import openTableChart from '../charts/openTableChart';
 
   export let data;
   export let passProps;

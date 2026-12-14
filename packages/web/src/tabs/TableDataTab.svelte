@@ -128,6 +128,10 @@
   import ToolStripButton from '../buttons/ToolStripButton.svelte';
   import { getNumberIcon } from '../icons/FontIcon.svelte';
   import { _t } from '../translations';
+  import { isProApp } from '../utility/proTools';
+  import hasPermission from '../utility/hasPermission';
+  import openTableChart from '../charts/openTableChart';
+  import { getActiveGridFilters, getActiveMultiColumnFilter, supportsTableCharts } from '../charts/tableChartTools';
   import { trackUsage } from '../utility/usageAnalytics';
 
   export let tabid;
@@ -445,6 +449,24 @@
     <ToolStripCommandButton command="dataGrid.switchToTable" hideDisabled data-testid="TableDataTab_switchToTable" />
     <ToolStripExportButton {quickExportHandlerRef} />
     <ToolStripCommandButton command="dataGrid.fetchAll" hideDisabled data-testid="TableDataTab_fetchAll" />
+    {#if isProApp() && hasPermission('dbops/charts') && supportsTableCharts(findEngineDriver($connection, $extensions))}
+      <ToolStripButton
+        icon="icon chart"
+        title={_t('tableData.openChartTitle', { defaultMessage: 'Chart from filtered data, aggregated in the database' })}
+        on:click={() =>
+          openTableChart({
+            conid,
+            database,
+            schemaName,
+            pureName,
+            objectTypeField: 'tables',
+            filters: getActiveGridFilters($config),
+            ignoredMultiColumnFilter: getActiveMultiColumnFilter($config),
+            expandedColumns: $config.expandedColumns ?? [],
+          })}
+        data-testid="TableDataTab_openChart">{_t('datagrid.openChart', { defaultMessage: 'Open chart' })}</ToolStripButton
+      >
+    {/if}
 
     <ToolStripButton
       icon={$collapsedLeftColumnStore ? 'icon columns-outline' : 'icon columns'}
