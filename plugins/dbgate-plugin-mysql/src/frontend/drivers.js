@@ -299,7 +299,8 @@ const mysqlDriverBase = {
     if (database) {
       args.push(database);
     }
-    return { command, args, stdinFilePath: inputFile };
+    // the API checks the file for client commands (\!, system...) before running it
+    return { command, args, stdinFilePath: inputFile, clientCommandSyntax: 'mysql' };
   },
   transformNativeCommandMessage(message) {
     if (message.message?.startsWith('--')) {

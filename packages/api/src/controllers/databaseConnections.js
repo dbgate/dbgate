@@ -53,6 +53,8 @@ const axios = require('axios');
 const { callTextToSqlApi, callCompleteOnCursorApi, callRefactorSqlQueryApi } = require('../utility/authProxy');
 const { decryptConnection } = require('../utility/crypting');
 const platformInfo = require('../utility/platformInfo');
+const copySafeSqlClientScript = require('../utility/copySafeSqlClientScript');
+const os = require('os');
 const {
   checkSecureExportFilePath,
   checkSecureSqlDumpFilePath,
@@ -1425,19 +1427,40 @@ module.exports = {
         );
       }
 
-      const commandArgs = await this.getNativeOpCommandArgs('restore', {
-        conid,
-        database,
-        inputFile,
-        outputFile: undefined,
-        options: effectiveOptions,
-        argsFormat: 'spawn',
-      });
+      // The client (mysql, psql) also runs its own commands from the file - some of them run a shell
+      // command or work with files on this server. The file is checked, and the client gets the checked
+      // copy in a private folder, as the original could be changed in the meantime. GHSA-wm9j-w4f7-ghx3
+      const checkedDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dbgate-restore-'));
+      const removeCheckedDir = () =>
+        fs.remove(checkedDir).catch(error => {
+          logger.warn(extractErrorLogData(error), 'DBGM-00000 Error removing temporary restore file');
+        });
+      try {
+        const checkedFile = path.join(checkedDir, 'restore.sql');
+        const { clientCommandSyntax, ...commandArgs } = await this.getNativeOpCommandArgs('restore', {
+          conid,
+          database,
+          inputFile: checkedFile,
+          outputFile: undefined,
+          options: effectiveOptions,
+          argsFormat: 'spawn',
+        });
+        if (!clientCommandSyntax) {
+          throw new Error('DBGM-00000 The driver does not declare the client command syntax for native restore');
+        }
+        await copySafeSqlClientScript(inputFile, checkedFile, clientCommandSyntax);
 
-      return runners.nativeRunCore(runid, {
-        ...commandArgs,
-        onFinished,
-      });
+        return runners.nativeRunCore(runid, {
+          ...commandArgs,
+          onFinished: () => {
+            removeCheckedDir();
+            onFinished();
+          },
+        });
+      } catch (error) {
+        removeCheckedDir();
+        throw error;
+      }
     } catch (error) {
       removeRestoreUpload(restoreUploadPath);
       throw error;

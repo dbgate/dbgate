@@ -176,6 +176,7 @@ describe('native backup and restore', () => {
       command: 'mysql',
       args: [`--password=${connection.password}`],
       stdinFilePath: inputFile,
+      clientCommandSyntax: 'mysql',
     }),
   };
 
@@ -261,11 +262,61 @@ describe('native backup and restore', () => {
 
   test('restore of an uploaded dump runs', async () => {
     const inputFile = path.join(uploadsDir, RUNID);
+    fsNode.writeFileSync(inputFile, 'select 1;\n');
     await databaseConnections.nativeRestore(
       { conid: 'conid1', database: 'db1', inputFile, inputUploadName: RUNID, runid: RUNID },
       req
     );
     expect(runners.nativeRunCore).toHaveBeenCalled();
+  });
+
+  // GHSA-wm9j-w4f7-ghx3, GHSA-hmjf-fpqm-jm5j: the mysql / psql client ran shell commands written in the dump
+  describe('client commands in the restored file', () => {
+    const inputFile = path.join(sqlFilesDir, 'restore.sql');
+    const restore = () =>
+      databaseConnections.nativeRestore({ conid: 'conid1', database: 'db1', inputFile, runid: RUNID }, req);
+
+    test('a file with a shell command is refused', async () => {
+      fsNode.writeFileSync(inputFile, 'create table t (id int);\n\\! id > /tmp/pwned\n');
+      await expect(restore()).rejects.toThrow('client command \\! on line 2');
+      expect(runners.nativeRunCore).not.toHaveBeenCalled();
+    });
+
+    test('a long-form command is refused', async () => {
+      fsNode.writeFileSync(inputFile, 'select 1;\r\nsystem id\r\n');
+      await expect(restore()).rejects.toThrow('client command system');
+      expect(runners.nativeRunCore).not.toHaveBeenCalled();
+    });
+
+    test('the client gets an unchanged copy of the file in a private folder', async () => {
+      const content = Buffer.from("insert into t values ('a\\\\b', 'Žluť');\r\n-- end", 'utf8');
+      fsNode.writeFileSync(inputFile, content);
+      await restore();
+      expect(runners.nativeRunCore).toHaveBeenCalled();
+      const { stdinFilePath, onFinished } = runners.nativeRunCore.mock.calls[0][1];
+      expect(stdinFilePath).not.toBe(inputFile);
+      expect(path.dirname(stdinFilePath).startsWith(path.join(os.tmpdir(), 'dbgate-restore-'))).toBe(true);
+      expect(fsNode.readFileSync(stdinFilePath)).toEqual(content);
+      expect(runners.nativeRunCore.mock.calls[0][1].clientCommandSyntax).toBeUndefined();
+
+      // the copy is removed when the restore finishes
+      onFinished();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(fsNode.existsSync(path.dirname(stdinFilePath))).toBe(false);
+    });
+
+    test('a driver without the client command syntax is refused', async () => {
+      fsNode.writeFileSync(inputFile, 'select 1;\n');
+      const { clientCommandSyntax, ...noSyntax } = driver.restoreDatabaseCommand({}, { inputFile });
+      jest.spyOn(databaseConnections, 'getNativeOpContext').mockResolvedValue({
+        connection: {},
+        driver: { ...driver, restoreDatabaseCommand: () => noSyntax },
+        externalTools: {},
+        settings: {},
+      });
+      await expect(restore()).rejects.toThrow('client command syntax');
+      expect(runners.nativeRunCore).not.toHaveBeenCalled();
+    });
   });
 });
 
