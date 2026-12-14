@@ -18,7 +18,7 @@ global.DBGATE_PACKAGES = { 'dbgate-tools': require('dbgate-tools') };
 
 const drivers = require('./drivers');
 
-const driver = drivers.find(x => x.engine == 'mongo@dbgate-plugin-mongo') ?? drivers[0];
+const driver = drivers.find((x) => x.engine == 'mongo@dbgate-plugin-mongo') ?? drivers[0];
 
 // a collection name that breaks out of the single-quoted string the old code built
 const INJECTION = "x'); global.__dbgate_pwned = true; ('";
@@ -95,7 +95,7 @@ describe('mongo driver operation()', () => {
   });
 
   describe('invalid collection names are refused with a clear error', () => {
-    test.each([[undefined], [null], [''], [42], [{}], [['x']], ['with\0null']])('%p', async name => {
+    test.each([[undefined], [null], [''], [42], [{}], [['x']], ['with\0null']])('%p', async (name) => {
       const { dbhan, db } = createFakeDbhan();
 
       await expect(driver.operation(dbhan, { type: 'dropCollection', collection: name }, {})).rejects.toThrow(
@@ -108,5 +108,52 @@ describe('mongo driver operation()', () => {
   test('an unknown operation type is refused', async () => {
     const { dbhan } = createFakeDbhan();
     await expect(driver.operation(dbhan, { type: 'evalScript' }, {})).rejects.toThrow(/not supported/);
+  });
+});
+
+// tableReader (allowed with export rights only) passes the collection name to readQuery as JSON.
+// readQuery used to build `db.${pureName}.find()` and evaluate it. GHSA-9934-rfjh-39m3
+describe('mongo driver readQuery() with a collection name', () => {
+  beforeEach(() => {
+    delete global.__dbgate_pwned;
+  });
+
+  function createReadDbhan() {
+    const cursor = { stream: jest.fn(() => new (require('stream').PassThrough)({ objectMode: true })) };
+    const collection = { find: jest.fn(() => cursor) };
+    const db = {
+      collection: jest.fn(() => collection),
+      listCollections: jest.fn(() => ({ toArray: jest.fn(async () => []) })),
+    };
+    return { dbhan: { getDatabase: () => db }, db, collection };
+  }
+
+  test('reads the collection by its name as a value', async () => {
+    const { dbhan, db, collection } = createReadDbhan();
+
+    await driver.readQuery(dbhan, JSON.stringify({ pureName: 'orders' }));
+
+    expect(db.collection).toHaveBeenCalledWith('orders');
+    expect(collection.find).toHaveBeenCalledWith();
+  });
+
+  test.each([
+    'x.find();global.__dbgate_pwned=true;//',
+    'x,global.__dbgate_pwned=true',
+    '0\nglobal.__dbgate_pwned=true',
+  ])('collection name %j is not evaluated', async (pureName) => {
+    const { dbhan, db } = createReadDbhan();
+
+    await driver.readQuery(dbhan, JSON.stringify({ pureName }));
+
+    expect(global.__dbgate_pwned).toBeUndefined();
+    expect(db.collection).toHaveBeenCalledWith(pureName);
+  });
+
+  test('a collection name that is not a string is refused', async () => {
+    const { dbhan } = createReadDbhan();
+    await expect(driver.readQuery(dbhan, JSON.stringify({ pureName: { a: 1 } }))).rejects.toThrow(
+      /Invalid collection name/
+    );
   });
 });

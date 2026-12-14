@@ -456,29 +456,35 @@ const drivers = driverBases.map((driverBase) => ({
     await db.command({ profile: old.was, slowms: old.slowms });
   },
   async readQuery(dbhan, sql, structure) {
+    let json = null;
     try {
-      const json = JSON.parse(sql);
-      if (json && json.pureName) {
-        sql = `db.${json.pureName}.find()`;
-      }
+      json = JSON.parse(sql);
     } catch (err) {
       // query is not JSON serialized collection name
     }
 
-    // const pass = new stream.PassThrough({
-    //   objectMode: true,
-    //   highWaterMark: 100,
-    // });
+    let exprValue;
+    if (json && json.pureName) {
+      // tableReader passes the collection name as JSON. It is used as a value and never built
+      // into evaluated text: `db.${pureName}.find()` let a user with export rights only run code
+      // on the DbGate server through the collection name. GHSA-9934-rfjh-39m3
+      exprValue = dbhan.getDatabase().collection(assertValidCollectionName(json.pureName)).find();
+    } else {
+      // const pass = new stream.PassThrough({
+      //   objectMode: true,
+      //   highWaterMark: 100,
+      // });
 
-    // NOTE: this is a direct eval, so the evaluated text has this module's scope - including
-    // require - in reach. The MongoDB query language is JavaScript, so user text does have to
-    // be evaluated, but that means reaching this function is equivalent to running code on the
-    // DbGate server, not merely on the database server. Every route that gets here must
-    // therefore demand the run_script database role (databaseConnections.runScript and
-    // sessions.executeQuery do); operation() deliberately no longer builds script text.
-    func = eval(`(db,ObjectId,BinData) => ${sql}`);
-    const db = await getScriptableDb(dbhan);
-    exprValue = func(db, ObjectId.createFromHexString, BinData);
+      // NOTE: this is a direct eval, so the evaluated text has this module's scope - including
+      // require - in reach. The MongoDB query language is JavaScript, so user text does have to
+      // be evaluated, but that means reaching this function is equivalent to running code on the
+      // DbGate server, not merely on the database server. Every route that gets here must
+      // therefore demand the run_script database role (databaseConnections.runScript and
+      // sessions.executeQuery do); operation() deliberately no longer builds script text.
+      const func = eval(`(db,ObjectId,BinData) => ${sql}`);
+      const db = await getScriptableDb(dbhan);
+      exprValue = func(db, ObjectId.createFromHexString, BinData);
+    }
 
     const pass = new stream.PassThrough({
       objectMode: true,
