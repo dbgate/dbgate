@@ -132,5 +132,8 @@
     "cross-env": "^10.1.0",
     "electron": "44.7.2",
     "electron-builder": "26.15.3"
+  },
+  "resolutions": {
+    "system-ca": "3.0.0"
   }
 }
