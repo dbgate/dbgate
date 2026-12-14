@@ -9,6 +9,7 @@ const { rundir, uploadsdir, pluginsdir, getPluginBackendPath, packagedPluginList
 const {
   extractShellApiPlugins,
   compileShellApiFunctionName,
+  jsonToScriptLiteral,
   jsonScriptToJavascript,
   assertValidShellApiFunctionName,
   getLogger,
@@ -74,7 +75,7 @@ dbgateApi.initializeApiEnvironment();
 ${requirePluginsTemplate(plugins)}
 require=null;
 async function run() {
-const reader=await ${compileShellApiFunctionName(functionName)}(${JSON.stringify(props)});
+const reader=await ${compileShellApiFunctionName(functionName)}(${jsonToScriptLiteral(props)});
 const writer=await dbgateApi.collectorWriter({runid: ${JSON.stringify(runid)}});
 await dbgateApi.copyStream(reader, writer);
 }

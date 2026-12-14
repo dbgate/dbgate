@@ -34,6 +34,22 @@ export function assertValidJsIdentifier(name: string, label: string): void {
   }
 }
 
+// In a JSON text "__proto__": can only be an object key - a quote inside a string value is always escaped
+const PROTO_KEY_RE = /"__proto__":/g;
+
+/**
+ * Serializes a JSON value as a JavaScript expression for generated scripts.
+ * JSON.stringify output is not a safe object literal: JSON.parse keeps a "__proto__" key as an own
+ * property (so it passes the checks of the parsed request), but in an object literal it sets the
+ * prototype, so e.g. an inherited fileName would reach the called function. Computed keys
+ * (["__proto__"]:) create an own property, like JSON.parse does. GHSA-3c4w-gp54-phvr
+ */
+export function jsonToScriptLiteral(value, space?: number): string {
+  const json = JSON.stringify(value, null, space);
+  if (json === undefined) return 'undefined';
+  return json.replace(PROTO_KEY_RE, '["__proto__"]:');
+}
+
 const VALID_PLUGIN_NAME_RE = /^dbgate-plugin-[a-zA-Z0-9_-]+$/;
 
 /**
