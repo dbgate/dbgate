@@ -296,10 +296,13 @@ const mysqlDriverBase = {
     const { inputFile, database } = settings;
     const command = externalTools.mysql || this.nativeRestoreTool || 'mysql';
     const args = this.getCliConnectionArgs(connection, externalTools);
+    // The client also runs its own commands from the file (\!, system, source...), long-form ones at the
+    // start of any statement. --binary-mode turns them off in non-interactive mode (mysql 5.6.3+, mariadb),
+    // except DELIMITER and \C used by dumps. The API also checks the file before running it.
+    args.push('--binary-mode');
     if (database) {
       args.push(database);
     }
-    // the API checks the file for client commands (\!, system...) before running it
     return { command, args, stdinFilePath: inputFile, clientCommandSyntax: 'mysql' };
   },
   transformNativeCommandMessage(message) {

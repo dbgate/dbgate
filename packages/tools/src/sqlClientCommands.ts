@@ -6,8 +6,10 @@
 //   psql:  \! cmd, \o |cmd, \g |cmd, \w |cmd, \copy ... program 'cmd', \i file, \lo_export ...,
 //          and `cmd` in the arguments of any backslash command, e.g. \set x `cmd`
 //
-// Neither client has a switch that turns these off in all versions in use (psql has none at all),
-// so the file is checked before it is passed to the client. GHSA-wm9j-w4f7-ghx3, GHSA-hmjf-fpqm-jm5j
+// psql has no switch that turns these off, so the file is checked before it is passed to the client.
+// mysql runs long-form commands (system ...) at the start of any statement, also after a delimiter
+// in the middle of a line - the restore runs it with --binary-mode, which turns them off; the check
+// here is a second layer. GHSA-wm9j-w4f7-ghx3, GHSA-hmjf-fpqm-jm5j
 //
 // The check does not parse SQL: a command is looked for anywhere in a line, also inside string
 // literals and COPY data, where the client would not run it. That may refuse an unusual dump, but

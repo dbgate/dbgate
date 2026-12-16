@@ -24,6 +24,10 @@ async function copySafeSqlClientScript(sourceFile, targetFile, syntax) {
 
   const checkLine = line => {
     lineNumber += 1;
+    // mysql skips a UTF-8 BOM at the start of the file, so a command after it would run (latin1 of EF BB BF)
+    if (lineNumber == 1 && line.startsWith('\u00ef\u00bb\u00bf')) {
+      line = line.substring(3);
+    }
     const command = findUnsafeSqlClientCommand(line, syntax);
     if (command) {
       throw new Error(

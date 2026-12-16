@@ -288,6 +288,13 @@ describe('native backup and restore', () => {
       expect(runners.nativeRunCore).not.toHaveBeenCalled();
     });
 
+    test('a long-form command after a UTF-8 BOM is refused', async () => {
+      // mysql skips the BOM at the start of the file and runs the command
+      fsNode.writeFileSync(inputFile, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('system id\n')]));
+      await expect(restore()).rejects.toThrow('client command system on line 1');
+      expect(runners.nativeRunCore).not.toHaveBeenCalled();
+    });
+
     test('the client gets an unchanged copy of the file in a private folder', async () => {
       const content = Buffer.from("insert into t values ('a\\\\b', 'Žluť');\r\n-- end", 'utf8');
       fsNode.writeFileSync(inputFile, content);
