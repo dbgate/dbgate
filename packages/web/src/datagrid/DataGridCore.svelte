@@ -737,6 +737,11 @@
     else display.reload();
   }
 
+  // used by toolbar commands to move focus into the grid of their tab
+  export function focus() {
+    domFocusField?.focus();
+  }
+
   export function canRefresh() {
     if (onCustomGridRefresh) return true;
     return getDisplay()?.supportsReload;

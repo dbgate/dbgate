@@ -534,6 +534,29 @@ describe('Data browser data', () => {
     cy.themeshot('form-cell-view');
   });
 
+  it('Toolbar buttons without grid focus', () => {
+    cy.contains('MySql-connection').click();
+    cy.contains('MyChinook').click();
+    cy.contains('Album').click();
+    cy.contains('Rows: 347');
+    // grid was never clicked, focus stays in the tree - grid buttons are shown anyway
+    cy.testid('TableDataTab_refreshGrid').should('be.visible');
+    cy.testid('TableDataTab_insertNewRow').should('be.visible');
+    cy.testid('TableDataTab_deleteSelectedRows').should('be.visible');
+    cy.testid('TableDataTab_toggleCellDataView').should('be.visible');
+    cy.testid('TableDataTab_revertAllChanges').should('not.exist');
+    // the button acts on the grid of its own tab
+    cy.testid('TableDataTab_insertNewRow').click();
+    cy.testid('TableDataTab_revertAllChanges').should('be.visible').click();
+    cy.testid('TableDataTab_revertAllChanges').should('not.exist');
+    // form view buttons too
+    cy.testid('TableDataTab_switchToForm').should('be.visible').click();
+    cy.testid('TableDataTab_goToNext').should('be.visible');
+    cy.testid('TableDataTab_refreshForm').should('be.visible');
+    cy.testid('TableDataTab_switchToTable').should('be.visible').click();
+    cy.testid('TableDataTab_insertNewRow').should('be.visible');
+  });
+
   it('Group by', () => {
     cy.contains('MySql-connection').click();
     cy.contains('MyChinook').click();
