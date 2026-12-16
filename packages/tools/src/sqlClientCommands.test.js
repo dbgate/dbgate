@@ -97,6 +97,21 @@ describe('psql', () => {
   ])('allows %s', line => {
     expect(psql(line)).toBeNull();
   });
+
+  test('a backquote counts only after the command', () => {
+    expect(psql('`x` ' + String.raw`\set y 1`)).toBeNull();
+    expect(psql(String.raw`\set a 1 \set b ` + '`id`')).not.toBeNull();
+  });
+
+  test('a long line with many escapes is checked in linear time', () => {
+    // a backquote search per escape made this take minutes
+    const line = '1\t' + String.raw`\t `.repeat(1500000);
+    const started = Date.now();
+    expect(psql(line)).toBeNull();
+    expect(psql(line + '`id`')).not.toBeNull();
+    // well below the minutes of the quadratic search, linear takes well under a second
+    expect(Date.now() - started).toBeLessThan(10000);
+  });
 });
 
 test('unknown syntax is an error', () => {

@@ -125,11 +125,14 @@ export function findUnsafeSqlClientCommand(line: string, syntax: SqlClientComman
   }
 
   if (syntax == 'psql') {
+    // a backquote after a command start - found once per line, a search per command would make
+    // a long line with many escapes (COPY data) quadratic
+    const lastBackquote = line.lastIndexOf('`');
     for (const start of findCommandStarts(line)) {
       PSQL_COMMAND_NAME_RE.lastIndex = start;
       const command = PSQL_COMMAND_NAME_RE.exec(line)?.[0] ?? '';
       if (isUnsafePsqlCommand(command)) return `\\${command}`;
-      if (PSQL_COMMAND_FIRST_CHARS.has(command[0]?.toLowerCase()) && line.indexOf('`', start) >= 0) {
+      if (PSQL_COMMAND_FIRST_CHARS.has(command[0]?.toLowerCase()) && lastBackquote >= start) {
         return `\\${command} with backquotes`;
       }
     }
