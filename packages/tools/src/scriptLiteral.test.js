@@ -69,12 +69,23 @@ describe('jsonToScriptLiteral', () => {
 });
 
 describe('ScriptWriterJavaScript', () => {
+  test('a value with a __proto__ key does not depend on a name the script can shadow', () => {
+    const writer = new ScriptWriterJavaScript();
+    writer.assignValue('JSON', JSON.parse('{"__proto__":{"a":1},"b":2}'));
+    writer.assignValue('copy', JSON.parse('{"__proto__":{"c":3}}'));
+    const script = writer.getScript();
+    const values = new Function(`${script}; return [JSON, copy];`)();
+    expect(Object.keys(values[0])).toEqual(['__proto__', 'b']);
+    expect(values[0].a).toBeUndefined();
+    expect(values[1].c).toBeUndefined();
+  });
+
   test('assign does not turn __proto__ into the prototype of props', () => {
     const props = JSON.parse('{"__proto__":{"fileName":"/etc/evil.js"}}');
     const writer = new ScriptWriterJavaScript();
     writer.assign('writer1', 'jsonLinesWriter', props);
     const script = writer.getScript();
-    expect(script).toContain('JSON.parse(');
+    expect(script).toContain('["__proto__"]:');
     expect(script).not.toContain('{"__proto__":');
 
     let received;

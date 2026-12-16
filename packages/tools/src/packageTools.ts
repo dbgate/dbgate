@@ -34,13 +34,29 @@ export function assertValidJsIdentifier(name: string, label: string): void {
   }
 }
 
+// Writes JSON data as a JavaScript literal, with "__proto__" keys as computed keys (["__proto__"]:),
+// which create an own property like JSON.parse does. Other keys and values are written by JSON.stringify.
+function writeProtoSafeLiteral(value): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(writeProtoSafeLiteral).join(',')}]`;
+  }
+  if (value !== null && typeof value == 'object') {
+    const entries = Object.keys(value).map(
+      key => `${key === '__proto__' ? '["__proto__"]' : JSON.stringify(key)}:${writeProtoSafeLiteral(value[key])}`
+    );
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 /**
  * Serializes a JSON value as a JavaScript expression for generated scripts.
  * JSON.stringify output is not a safe object literal: JSON.parse keeps a "__proto__" key as an own
  * property (so it passes the checks of the parsed request), but in an object literal it sets the
  * prototype, so e.g. an inherited fileName would reach the called function. A value with a
- * "__proto__" key is therefore written as JSON.parse("..."), which keeps it an own property and the
- * data unchanged; other values (practically all) stay plain, readable literals. GHSA-3c4w-gp54-phvr
+ * "__proto__" key is therefore written key by key, with "__proto__" as a computed key - an own
+ * property, the data unchanged, and nothing the script could shadow (a variable named JSON).
+ * Other values (practically all) stay the plain JSON.stringify output. GHSA-3c4w-gp54-phvr
  */
 export function jsonToScriptLiteral(value, space?: number): string {
   let hasProtoKey = false;
@@ -53,7 +69,8 @@ export function jsonToScriptLiteral(value, space?: number): string {
     space
   );
   if (json === undefined) return 'undefined';
-  if (hasProtoKey) return `JSON.parse(${JSON.stringify(json)})`;
+  // JSON.parse gives the data exactly as written by JSON.stringify (toJSON applied, undefined left out)
+  if (hasProtoKey) return writeProtoSafeLiteral(JSON.parse(json));
   return json;
 }
 
