@@ -35,6 +35,32 @@ describe('jsonToScriptLiteral', () => {
     expect(value).toEqual(props);
   });
 
+  test('key ending with "__proto__ is kept and the script stays valid', () => {
+    const props = JSON.parse('{"x\\"__proto__":1,"y\\\\\\"__proto__":{"__proto__":2}}');
+    const value = evalLiteral(jsonToScriptLiteral(props));
+    expect(JSON.stringify(value)).toBe(JSON.stringify(props));
+    const nested = value['y\\"__proto__'];
+    expect(Object.getPrototypeOf(nested)).toBe(Object.prototype);
+    expect(Object.prototype.hasOwnProperty.call(nested, '__proto__')).toBe(true);
+  });
+
+  test('crafted keys and values cannot inject code', () => {
+    globalThis.__scriptLiteralPwn = 0;
+    const props = JSON.parse(
+      '{"x\\"__proto__":"]:0,y:(globalThis.__scriptLiteralPwn=1)}),({z:\\"","__proto__":{"a\\")+(globalThis.__scriptLiteralPwn=1)+(\\"":1}}'
+    );
+    const value = evalLiteral(jsonToScriptLiteral(props));
+    expect(globalThis.__scriptLiteralPwn).toBe(0);
+    expect(JSON.stringify(value)).toBe(JSON.stringify(props));
+    delete globalThis.__scriptLiteralPwn;
+  });
+
+  test('values without a __proto__ key stay plain literals', () => {
+    const props = { fileName: 'a.jsonl', sql: 'select \'__proto__\' from t', nested: { proto: [1, 2] } };
+    expect(jsonToScriptLiteral(props)).toBe(JSON.stringify(props));
+    expect(jsonToScriptLiteral(props, 2)).toBe(JSON.stringify(props, null, 2));
+  });
+
   test('plain values round trip', () => {
     for (const v of [null, 1, 'a b', [1, { x: 'y' }], { a: { b: [true, null] } }]) {
       expect(evalLiteral(jsonToScriptLiteral(v))).toEqual(v);
@@ -48,7 +74,7 @@ describe('ScriptWriterJavaScript', () => {
     const writer = new ScriptWriterJavaScript();
     writer.assign('writer1', 'jsonLinesWriter', props);
     const script = writer.getScript();
-    expect(script).toContain('["__proto__"]:');
+    expect(script).toContain('JSON.parse(');
     expect(script).not.toContain('{"__proto__":');
 
     let received;
