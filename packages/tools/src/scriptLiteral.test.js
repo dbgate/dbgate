@@ -56,7 +56,7 @@ describe('jsonToScriptLiteral', () => {
   });
 
   test('values without a __proto__ key stay plain literals', () => {
-    const props = { fileName: 'a.jsonl', sql: 'select \'__proto__\' from t', nested: { proto: [1, 2] } };
+    const props = { fileName: 'a.jsonl', sql: "select '__proto__' from t", nested: { proto: [1, 2] } };
     expect(jsonToScriptLiteral(props)).toBe(JSON.stringify(props));
     expect(jsonToScriptLiteral(props, 2)).toBe(JSON.stringify(props, null, 2));
   });
