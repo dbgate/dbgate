@@ -21,6 +21,10 @@ SELECT
         WHEN TYPE_NAME(p.user_type_id) IN ('numeric', 'decimal') THEN p.scale
         ELSE NULL
     END AS numericScale,
+    CASE
+        WHEN TYPE_NAME(p.user_type_id) IN ('datetime2', 'datetimeoffset', 'time') THEN p.scale
+        ELSE NULL
+    END AS datetimePrecision,
     p.parameter_id AS parameterIndex,
     s.name as schemaName
 FROM 

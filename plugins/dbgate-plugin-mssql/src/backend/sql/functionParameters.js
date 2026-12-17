@@ -26,6 +26,10 @@ SELECT
         WHEN TYPE_NAME(p.user_type_id) IN ('numeric', 'decimal') THEN p.scale
         ELSE NULL
     END AS numericScale,
+    CASE
+        WHEN TYPE_NAME(p.user_type_id) IN ('datetime2', 'datetimeoffset', 'time') THEN p.scale
+        ELSE NULL
+    END AS datetimePrecision,
     CASE 
         WHEN p.is_output = 1 THEN 'OUT'
         ELSE 'IN'
