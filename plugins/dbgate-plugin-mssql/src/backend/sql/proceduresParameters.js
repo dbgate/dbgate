@@ -6,7 +6,7 @@ SELECT
     p.name AS parameterName,
     TYPE_NAME(p.user_type_id) AS dataType,
     CASE 
-        WHEN TYPE_NAME(p.user_type_id) = 'nvarchar' THEN p.max_length / 2
+        WHEN TYPE_NAME(p.user_type_id) IN ('nchar', 'nvarchar') AND p.max_length > 0 THEN p.max_length / 2
         ELSE p.max_length
     END AS charMaxLength,
     CASE 
