@@ -338,6 +338,8 @@ module.exports = {
           if (missingCredentialsDetail?.redirectToDbLogin) {
             // Store the subprocess for later when volatile connection is ready
             isWaitingForVolatile = true;
+            // the result comes later as an event (saveVolatile), for the tab that started the test only
+            socket.setOwner(socket.connectionTestOwnerKey(connection._id), socket.getStrmidFromRequest(req));
             pendingTestSubprocesses[connection._id] = {
               subprocess,
               requestDbList,
@@ -420,8 +422,10 @@ module.exports = {
             if (handleProcessCommunication(resp, subprocess)) return;
             const { msgtype } = resp;
             if (msgtype == 'connected' || msgtype == 'error') {
-              // Emit SSE event with test result
-              socket.emit(`connection-test-result-${conid}`, {
+              // The result goes to the tab that started the test. Sent to every stream, it gave
+              // anyone on the unauthenticated /stream the id of the new volatile connection, which
+              // holds the credentials just entered.
+              socket.emitOwned(socket.connectionTestOwnerKey(conid), `connection-test-result-${conid}`, {
                 ...resp,
                 volatileConId: res._id,
               });
@@ -430,7 +434,7 @@ module.exports = {
           });
         } catch (err) {
           logger.error(extractErrorLogData(err), 'DBGM-00118 Error sending volatile connection to test subprocess');
-          socket.emit(`connection-test-result-${conid}`, {
+          socket.emitOwned(socket.connectionTestOwnerKey(conid), `connection-test-result-${conid}`, {
             msgtype: 'error',
             error: err.message,
           });
