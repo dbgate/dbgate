@@ -132,7 +132,7 @@ class MsSqlDumper extends SqlDumper {
   }
 
   guessDefaultName(col) {
-    return col.defaultConstraint || `DF_${col.schemaName || 'dbo'}_${col.pureName}_col.columnName`;
+    return col.defaultConstraint || `DF_${col.schemaName || 'dbo'}_${col.pureName}_${col.columnName}`;
   }
 
   createDefault(col) {
@@ -261,7 +261,7 @@ class MsSqlDumper extends SqlDumper {
       if (!oldcol.notNull) {
         this.fillNewNotNullDefaults(newcol);
       }
-      this.put('^alter ^table %f ^alter ^column %i ', oldcol, oldcol.columnName, newcol.columnName);
+      this.put('^alter ^table %f ^alter ^column %i ', oldcol, newcol.columnName);
       this.columnDefinition(newcol, { includeDefault: false });
       this.endCommand();
       this.createDefault(newcol);
