@@ -4,18 +4,34 @@ const logger = getLogger('childProcessChecked');
 
 let counter = 0;
 
-function childProcessChecker() {
-  setInterval(() => {
+/**
+ * Pings the parent process; when the IPC channel is gone (parent died / app quit), exits.
+ * @param {() => Promise<void> | void} [onParentDied] optional cleanup (e.g. close the DB connection) run before exit
+ * @param {{ proc?: NodeJS.Process, timeoutMs?: number }} [options]
+ */
+function childProcessChecker(onParentDied, { proc = process, timeoutMs = 5000 } = {}) {
+  const interval = setInterval(() => {
     try {
-      process.send({ msgtype: 'ping', counter: counter++ });
+      proc.send({ msgtype: 'ping', counter: counter++ });
     } catch (err) {
       // This will come once parent dies.
       // One way can be to check for error code ERR_IPC_CHANNEL_CLOSED
       //     and call process.exit()
+      clearInterval(interval);
       logger.error(extractErrorLogData(err), 'DBGM-00163 parent died');
-      process.exit(1);
+      if (!onParentDied) {
+        proc.exit(1);
+        return;
+      }
+      const timer = setTimeout(() => proc.exit(1), timeoutMs);
+      timer.unref?.();
+      Promise.resolve()
+        .then(onParentDied)
+        .catch(e => logger.error(extractErrorLogData(e), 'DBGM-00000 Error closing connection after parent died'))
+        .finally(() => proc.exit(1));
     }
   }, 1000);
+  return interval;
 }
 
 module.exports = childProcessChecker;

@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const _ = require('lodash');
 const childProcessChecker = require('../utility/childProcessChecker');
+const closeOnTerminate = require('../utility/closeOnTerminate');
 const { splitQuery } = require('dbgate-query-splitter');
 
 const { jsldir } = require('../utility/directories');
@@ -343,7 +344,11 @@ async function handleMessage({ msgtype, ...other }) {
 }
 
 function start() {
-  childProcessChecker();
+  const closeConnection = async () => {
+    if (dbhan) await requireEngineDriver(storedConnection).close(dbhan);
+  };
+  childProcessChecker(closeConnection);
+  closeOnTerminate(closeConnection);
 
   lastPing = new Date().getTime();
 

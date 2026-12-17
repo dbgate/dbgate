@@ -1,6 +1,7 @@
 const stableStringify = require('json-stable-stringify');
 const { splitQuery } = require('dbgate-query-splitter');
 const childProcessChecker = require('../utility/childProcessChecker');
+const closeOnTerminate = require('../utility/closeOnTerminate');
 const {
   extractBoolSettingsValue,
   extractIntSettingsValue,
@@ -771,7 +772,11 @@ async function handleMessage({ msgtype, ...other }) {
 }
 
 function start() {
-  childProcessChecker();
+  const closeConnection = async () => {
+    if (dbhan) await requireEngineDriver(storedConnection).close(dbhan);
+  };
+  childProcessChecker(closeConnection);
+  closeOnTerminate(closeConnection);
 
   setInterval(async () => {
     const time = new Date().getTime();
