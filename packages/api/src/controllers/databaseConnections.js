@@ -185,7 +185,9 @@ module.exports = {
   },
 
   handle_stats(conid, database, stats) {
-    jsldata.notifyChangedStats(stats);
+    // the session query of single-connection drivers (executeSessionQuery) - stats without a
+    // session have no owner, and are not sent to any stream
+    jsldata.notifyChangedStats(stats, stats.sesid ? socket.sessionOwnerKey(stats.sesid) : undefined);
   },
 
   handle_initializeFile(conid, database, props) {

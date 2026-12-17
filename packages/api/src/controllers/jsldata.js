@@ -178,9 +178,12 @@ module.exports = {
     return [...res].map(value => ({ value }));
   },
 
-  async notifyChangedStats(stats) {
+  // The stats event goes only to the stream that owns the query (ownerKey: socket.sessionOwnerKey).
+  // Sent to every stream, it told anyone listening on the unauthenticated /stream the id of
+  // another user's result set. GHSA-xjfh-5q49-39f5, GHSA-297r-vfh5-2xqc
+  async notifyChangedStats(stats, ownerKey) {
     await datastoreCache.use(stats.jslid, undefined, datastore => datastore.notifyChanged(), true);
-    socket.emit(`jsldata-stats-${stats.jslid}`, stats);
+    socket.emitOwned(ownerKey, `jsldata-stats-${stats.jslid}`, stats);
   },
 
   // Writing an archive file (archive://...) needs archive/write, as the archive routes do; a

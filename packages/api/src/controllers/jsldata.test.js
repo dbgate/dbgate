@@ -33,3 +33,27 @@ test('result sets (plain ids) and the desktop app are not restricted', async () 
   expect(testStandardPermission).not.toHaveBeenCalled();
   expect(handle.write).toHaveBeenCalledWith('{"a":1}\n');
 });
+
+// GHSA-xjfh-5q49-39f5: the stats event of a query went to every stream, also to an unauthenticated
+// /stream, which so learned the id of another user's result set
+describe('notifyChangedStats', () => {
+  const socket = require('../utility/socket');
+  const stats = { jslid: '0e0ef5b3-0dce-491b-99ad-6b11b4ec6047', rowCount: 1, isFinished: true };
+
+  beforeEach(() => {
+    jest.spyOn(socket, 'emit').mockImplementation(() => {});
+  });
+
+  test('goes only to the stream that owns the session', async () => {
+    socket.setOwner(socket.sessionOwnerKey('ses-stats'), 'owner-stream');
+    await jsldata.notifyChangedStats(stats, socket.sessionOwnerKey('ses-stats'));
+    expect(socket.emit).toHaveBeenCalledTimes(1);
+    expect(socket.emit).toHaveBeenCalledWith(`jsldata-stats-${stats.jslid}`, stats, 'owner-stream');
+  });
+
+  test('is not sent to any stream without an owner', async () => {
+    await jsldata.notifyChangedStats(stats, undefined);
+    await jsldata.notifyChangedStats(stats, socket.sessionOwnerKey('ses-unknown'));
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
+});

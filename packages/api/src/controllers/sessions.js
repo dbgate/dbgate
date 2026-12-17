@@ -150,7 +150,7 @@ module.exports = {
   },
 
   handle_stats(sesid, stats) {
-    jsldata.notifyChangedStats(stats);
+    jsldata.notifyChangedStats(stats, sessionOwnerKey(sesid));
   },
 
   handle_charts(sesid, props) {
