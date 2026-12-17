@@ -924,7 +924,7 @@
     </svelte:fragment>
   </HorizontalSplitter>
   <svelte:fragment slot="toolstrip">
-    <!-- toolstrip is hidden in chart full view; chart has its own "Show below query" button -->
+    <!-- toolstrip is hidden in chart full view; chart has its own "Collapse" button -->
     {#if !chartFullView}
       <ToolStripCommandSplitButton
         commands={['query.execute', 'query.executeCurrent']}
