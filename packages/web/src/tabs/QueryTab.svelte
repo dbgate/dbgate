@@ -267,37 +267,20 @@
 
   let isAiAssistantVisible = isProApp() && appLocalStorage.getItem(`tabdata_isAiAssistantVisible_${tabid}`) == 'true';
 
-  // chart opened from the query is displayed over the whole tab ('tab') or below the query ('bottom')
+  // chart opened from the query is always displayed below the query; user can display it over the whole tab (full view)
   let chartFullView = false;
-  let chartDisplayMode = appLocalStorage.getItem('chartDisplayMode') == 'bottom' ? 'bottom' : 'tab';
-
-  function setChartDisplayMode(mode: 'tab' | 'bottom') {
-    chartDisplayMode = mode;
-    appLocalStorage.setItem('chartDisplayMode', mode);
-  }
 
   // full view displays the chart from result tabs - when result tabs are hidden, the query editor must be visible
   $: if (!visibleResultTabs && chartFullView) chartFullView = false;
 
   function setChartFullView(value: boolean) {
     chartFullView = value;
-    if (value) setChartDisplayMode('tab');
   }
 
   async function openChart() {
-    const opened = await domResultTabs?.openCurrentChart();
-    if (opened && chartDisplayMode == 'tab') chartFullView = true;
+    await domResultTabs?.openCurrentChart();
   }
 
-  function backToQuery() {
-    chartFullView = false;
-    domResultTabs?.showResultOfCurrentChart();
-  }
-
-  function showChartBelowQuery() {
-    chartFullView = false;
-    setChartDisplayMode('bottom');
-  }
   let domAiAssistant;
 
   $: if ($settingsValue?.['storage.disableAiFeatures']) {
@@ -795,7 +778,7 @@
   $: appLocalStorage.setItem(`tabdata_isAiAssistantVisible_${tabid}`, isAiAssistantVisible ? 'true' : 'false');
 </script>
 
-<ToolStripContainer bind:this={domToolStrip} hideToolStrip={hideEditor}>
+<ToolStripContainer bind:this={domToolStrip} hideToolStrip={hideEditor || chartFullView}>
   <HorizontalSplitter isSplitter={isAiAssistantVisible && !chartFullView} initialSizeRight={300}>
     <svelte:fragment slot="1">
       <VerticalSplitter
@@ -941,18 +924,8 @@
     </svelte:fragment>
   </HorizontalSplitter>
   <svelte:fragment slot="toolstrip">
-    {#if chartFullView}
-      <ToolStripButton icon="icon sql-file" on:click={backToQuery} data-testid="QueryTab_backToQueryButton">
-        {_t('chart.backToQuery', { defaultMessage: 'Query' })}
-      </ToolStripButton>
-      <ToolStripButton
-        icon="icon arrow-collapse"
-        on:click={showChartBelowQuery}
-        data-testid="QueryTab_chartBelowQueryButton"
-      >
-        {_t('chart.showBelowQuery', { defaultMessage: 'Show below query' })}
-      </ToolStripButton>
-    {:else}
+    <!-- toolstrip is hidden in chart full view; chart has its own "Show below query" button -->
+    {#if !chartFullView}
       <ToolStripCommandSplitButton
         commands={['query.execute', 'query.executeCurrent']}
         data-testid="QueryTab_executeButton"

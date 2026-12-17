@@ -562,6 +562,7 @@
         schemaName: data.schemaName,
         pureName: data.pureName,
         objectTypeField: data.objectTypeField,
+        openCustomize: true,
       });
     } else if (menu.isDiagram) {
       openNewTab(

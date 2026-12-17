@@ -60,6 +60,8 @@
   "chart.detect": "Rozpoznať graf",
   "chart.fullView": "Zobraziť graf cez celú záložku",
   "chart.hideSettings": "Skryť nastavenia",
+  "chart.loading": "Načítava sa…",
+  "chart.loadingChart": "Načítava sa graf",
   "chart.multiColumnFilterNotApplied": "Vyhľadávanie vo všetkých stĺpcoch z dátovej mriežky („{filter}“) sa na graf neuplatňuje. Dáta grafu filtrujte pomocou filtrov stĺpcov v nastaveniach grafu.",
   "chart.open": "Otvoriť graf",
   "chart.showBelowQuery": "Zobraziť pod dotazom",

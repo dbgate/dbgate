@@ -60,6 +60,8 @@
   "chart.detect": "Rozpoznat graf",
   "chart.fullView": "Zobrazit graf přes celou záložku",
   "chart.hideSettings": "Skrýt nastavení",
+  "chart.loading": "Načítání…",
+  "chart.loadingChart": "Načítání grafu",
   "chart.multiColumnFilterNotApplied": "Vyhledávání ve všech sloupcích z datové mřížky („{filter}“) se na graf neuplatňuje. Data grafu filtrujte pomocí filtrů sloupců v nastavení grafu.",
   "chart.open": "Otevřít graf",
   "chart.showBelowQuery": "Zobrazit pod dotazem",

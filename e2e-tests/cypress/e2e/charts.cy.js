@@ -62,6 +62,8 @@ describe('Charts', () => {
     );
     cy.contains('Execute').click();
     cy.contains('Open chart').click();
+    // chart is always opened below the query
+    cy.testid('QueryTab_executeButton').should('be.visible');
     cy.testid('ChartSelector_chart_1').click();
     cy.testid('JslChart_customizeButton').click();
 
@@ -112,24 +114,21 @@ describe('Charts', () => {
     cy.testid('ChartDefinitionEditor_columnMenu_setSeries').click();
     cy.testid('ChartDefinitionEditor_column_BillingCountry').contains('Series');
 
-    // chart moved below the query - chart changes are stored into the query front matter
-    cy.testid('QueryTab_chartBelowQueryButton').click();
+    // chart moved to full view and back below the query - chart changes are stored into the query front matter
+    cy.testid('JslChart_fullViewButton').click();
+    // query toolbar is hidden in full view
+    cy.testid('QueryTab_executeButton').should('not.exist');
+    cy.testid('JslChart_belowQueryButton').click();
+    cy.testid('QueryTab_executeButton').should('be.visible');
+    cy.contains('selected-chart');
     cy.contains('Invoices by billing country');
     cy.testid('chart-canvas').should($c => expect($c[0].toDataURL()).to.match(/^data:image\/png;base64/));
     cy.themeshot('chart-below-query');
 
-    // back to full view, then back to the query
-    cy.testid('JslChart_fullViewButton').click();
-    cy.contains('selected-chart');
-    cy.testid('QueryTab_backToQueryButton').click();
-    cy.testid('QueryTab_executeButton').should('be.visible');
-    cy.contains('Invoices by billing country');
-    // result grid is selected - the chart must not be opened again after next execution
-    cy.contains('selected-chart').should('not.exist');
-
     // maximize icon in the chart result tab header opens the full view
     cy.testid('ResultTabs_chartFullView_0').click();
-    cy.testid('QueryTab_backToQueryButton').should('be.visible');
+    cy.testid('JslChart_belowQueryButton').should('be.visible');
+    cy.testid('QueryTab_executeButton').should('not.exist');
     cy.themeshot('chart-full-view');
   });
 

@@ -60,6 +60,8 @@
   "chart.detect": "Detect chart",
   "chart.fullView": "Display chart over the whole tab",
   "chart.hideSettings": "Hide settings",
+  "chart.loading": "Loading…",
+  "chart.loadingChart": "Loading chart",
   "chart.multiColumnFilterNotApplied": "Search across all columns from the data grid (\"{filter}\") is not applied to the chart. Use column filters in chart settings to filter the chart data.",
   "chart.open": "Open chart",
   "chart.showBelowQuery": "Show below query",
