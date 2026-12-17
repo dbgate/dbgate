@@ -37,11 +37,16 @@ function getFullDataTypeName({ dataType, charMaxLength, numericScale, numericPre
   if (charMaxLength && isTypeString(dataType)) {
     fullDataType = `${dataType}(${charMaxLength < 0 ? 'MAX' : charMaxLength})`;
   }
-  if (numericPrecision && numericScale && isTypeNumeric(dataType)) {
+  if (numericPrecision != null && numericScale != null && isTypeNumeric(dataType)) {
     fullDataType = `${dataType}(${numericPrecision},${numericScale})`;
   }
 
   return fullDataType;
+}
+
+function readNotNull(isNullable) {
+  if (typeof isNullable === 'string') return isNullable.toUpperCase() === 'NO';
+  return !isNullable;
 }
 
 function getColumnInfo({
@@ -77,7 +82,7 @@ function getColumnInfo({
     objectId,
     columnName,
     dataType: fullDataType,
-    notNull: !isNullable,
+    notNull: readNotNull(isNullable),
     autoIncrement: !!isIdentity,
     defaultValue,
     defaultConstraint,
