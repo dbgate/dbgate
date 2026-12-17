@@ -1,4 +1,10 @@
 const childProcessChecker = require('../utility/childProcessChecker');
+const {
+  setupGracefulShutdown,
+  gracefulExit,
+  isCloseMessage,
+  isShuttingDown,
+} = require('../utility/gracefulChildShutdown');
 const requireEngineDriver = require('../utility/requireEngineDriver');
 const { connectUtility, getRestAuthFromConnection } = require('../utility/connectUtility');
 const { handleProcessCommunication } = require('../utility/processComm');
@@ -17,6 +23,15 @@ Platform: ${process.platform}
 `;
 
 function start() {
+  // connection, which is currently being tested (closed on exit, if the process is terminated while testing)
+  let currentDriver = null;
+  let currentDbhan = null;
+
+  setupGracefulShutdown(async () => {
+    if (currentDriver && currentDbhan) {
+      await currentDriver.close(currentDbhan);
+    }
+  });
   childProcessChecker();
 
   let isWaitingForVolatile = false;
@@ -25,6 +40,8 @@ function start() {
     // @ts-ignore
     const { requestDbList } = connection;
     if (handleProcessCommunication(connection)) return;
+    // connection is being closed, ignore further requests
+    if (isShuttingDown()) return;
 
     try {
       const driver = requireEngineDriver(connection);
@@ -51,6 +68,8 @@ function start() {
       }
 
       const dbhan = await connectUtility(driver, connectionChanged, 'app');
+      currentDriver = driver;
+      currentDbhan = dbhan;
       let version = {
         version: 'Unknown',
       };
@@ -60,7 +79,6 @@ function start() {
         databases = await driver.listDatabases(dbhan);
       }
       process.send({ msgtype: 'connected', ...version, databases });
-      await driver.close(dbhan);
     } catch (e) {
       console.error(e);
       process.send({
@@ -70,10 +88,14 @@ function start() {
       });
     }
 
-    process.exit(0);
+    await gracefulExit(0);
   };
 
   process.on('message', async connection => {
+    if (isCloseMessage(connection)) {
+      await gracefulExit(0);
+      return;
+    }
     // If we're waiting for volatile and receive a new connection, use it
     if (isWaitingForVolatile) {
       isWaitingForVolatile = false;

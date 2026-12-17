@@ -2,6 +2,12 @@ const stableStringify = require('json-stable-stringify');
 const { splitQuery } = require('dbgate-query-splitter');
 const childProcessChecker = require('../utility/childProcessChecker');
 const {
+  setupGracefulShutdown,
+  gracefulExit,
+  isCloseMessage,
+  isShuttingDown,
+} = require('../utility/gracefulChildShutdown');
+const {
   extractBoolSettingsValue,
   extractIntSettingsValue,
   getLogger,
@@ -66,7 +72,7 @@ async function checkedAsyncCall(promise) {
       message: extractErrorMessage(err, 'Checked call error'),
     });
     // console.error(err);
-    setTimeout(() => process.exit(1), 1000);
+    setTimeout(() => gracefulExit(1), 1000);
     throw err;
   }
 }
@@ -591,8 +597,7 @@ async function handleSqlPreview({ msgid, objects, options }) {
     if (generator.isUnhandledException) {
       setTimeout(async () => {
         logger.error(getLogInfo(), 'DBGM-00151 Exiting because of unhandled exception');
-        await driver.close(dbhan);
-        process.exit(0);
+        await gracefulExit(0);
       }, 500);
     }
   } catch (err) {
@@ -770,21 +775,32 @@ async function handleMessage({ msgtype, ...other }) {
   await handler(other);
 }
 
+async function closeConnection() {
+  if (!dbhan || !storedConnection) return;
+  const driver = requireEngineDriver(storedConnection);
+  await driver.close(dbhan);
+}
+
 function start() {
+  setupGracefulShutdown(closeConnection);
   childProcessChecker();
 
   setInterval(async () => {
     const time = new Date().getTime();
     if (time - lastPing > 40 * 1000) {
       logger.info(getLogInfo(), 'DBGM-00040 Database connection not alive, exiting');
-      const driver = requireEngineDriver(storedConnection);
-      await driver.close(dbhan);
-      process.exit(0);
+      await gracefulExit(0);
     }
   }, 10 * 1000);
 
   process.on('message', async message => {
+    if (isCloseMessage(message)) {
+      await gracefulExit(0);
+      return;
+    }
     if (handleProcessCommunication(message)) return;
+    // connection is being closed, ignore further requests
+    if (isShuttingDown()) return;
     try {
       await handleMessage(message);
     } catch (err) {

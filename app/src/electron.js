@@ -19,6 +19,7 @@ const mainMenuDefinition = require('./mainMenuDefinition');
 const { isProApp } = require('./proTools');
 const updaterChannel = require('./updaterChannel');
 const flushAnalyticsOnClose = require('./flushAnalyticsOnClose');
+const closeChildProcessesOnQuit = require('./closeChildProcessesOnQuit');
 const { getErrorCategory } = require('./errorCategory');
 
 // require('@electron/remote/main').initialize();
@@ -40,6 +41,7 @@ let saveConfigOnExit = true;
 let initialConfig = {};
 let apiLoaded = false;
 let mainModule;
+const childProcessesCloser = closeChildProcessesOnQuit(app, () => mainModule?.closeAllChildProcesses);
 // let getLogger;
 // let loadLogsContent;
 let appUpdateStatus = '';
@@ -386,6 +388,8 @@ ipcMain.on('downloadUpdate', async (event, url) => {
   });
 });
 ipcMain.on('applyUpdate', async (event, url) => {
+  // the update might not quit the app (eg. installer failed), so the API may still open new connections
+  await childProcessesCloser.closeChildProcesses({ preventNewProcesses: false });
   autoUpdater.quitAndInstall(false, true);
 });
 ipcMain.on('check-for-updates', async (event, url) => {

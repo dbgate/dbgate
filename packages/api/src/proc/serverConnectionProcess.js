@@ -8,6 +8,12 @@ const {
   serializeJsTypesForJsonStringify,
 } = require('dbgate-tools');
 const childProcessChecker = require('../utility/childProcessChecker');
+const {
+  setupGracefulShutdown,
+  gracefulExit,
+  isCloseMessage,
+  isShuttingDown,
+} = require('../utility/gracefulChildShutdown');
 const requireEngineDriver = require('../utility/requireEngineDriver');
 const { connectUtility } = require('../utility/connectUtility');
 const { handleProcessCommunication } = require('../utility/processComm');
@@ -69,7 +75,7 @@ async function handleRefresh() {
       message: err.message,
     });
     logger.error(extractErrorLogData(err), 'DBGM-00152 Error refreshing server databases');
-    setTimeout(() => process.exit(1), 1000);
+    setTimeout(() => gracefulExit(1), 1000);
   }
 }
 
@@ -119,7 +125,7 @@ async function handleConnect(connection) {
       message: err.message,
     });
     logger.error(extractErrorLogData(err), 'DBGM-00154 Error connecting to server');
-    setTimeout(() => process.exit(1), 1000);
+    setTimeout(() => gracefulExit(1), 1000);
   }
 
   for (const [resolve] of afterConnectCallbacks) {
@@ -349,23 +355,32 @@ async function handleMessage({ msgtype, ...other }) {
   await handler(other);
 }
 
+async function closeConnection() {
+  if (!dbhan || !storedConnection) return;
+  const driver = requireEngineDriver(storedConnection);
+  await driver.close(dbhan);
+}
+
 function start() {
+  setupGracefulShutdown(closeConnection);
   childProcessChecker();
 
   setInterval(async () => {
     const time = new Date().getTime();
     if (time - lastPing > 40 * 1000) {
       logger.info('DBGM-00044 Server connection not alive, exiting');
-      const driver = requireEngineDriver(storedConnection);
-      if (dbhan) {
-        await driver.close(dbhan);
-      }
-      process.exit(0);
+      await gracefulExit(0);
     }
   }, 10 * 1000);
 
   process.on('message', async message => {
+    if (isCloseMessage(message)) {
+      await gracefulExit(0);
+      return;
+    }
     if (handleProcessCommunication(message)) return;
+    // connection is being closed, ignore further requests
+    if (isShuttingDown()) return;
     try {
       await handleMessage(message);
     } catch (err) {

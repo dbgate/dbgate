@@ -9,6 +9,8 @@ const { handleProcessCommunication } = require('../utility/processComm');
 const lock = new AsyncLock();
 const config = require('./config');
 const processArgs = require('../utility/processArgs');
+const closeChildProcess = require('../utility/closeChildProcess');
+const { ensureParentNotShuttingDown } = closeChildProcess;
 const {
   testConnectionPermission,
   loadPermissionsFromRequest,
@@ -64,7 +66,9 @@ module.exports = {
   },
 
   async ensureOpened(conid) {
+    ensureParentNotShuttingDown();
     const res = await lock.acquire(conid, async () => {
+      ensureParentNotShuttingDown();
       const existing = this.opened.find(x => x.conid == conid);
       if (existing) return existing;
       const connection = await connections.getCore({ conid });
@@ -81,6 +85,7 @@ module.exports = {
         throw new MissingCredentialsError({ conid, redirectToDbLogin: true });
       }
       const globalSettings = await config.getSettings();
+      ensureParentNotShuttingDown();
       const subprocess = fork(
         global['API_PACKAGE'] || process.argv[1],
         [
@@ -139,11 +144,7 @@ module.exports = {
     if (existing) {
       existing.disconnected = true;
       if (kill) {
-        try {
-          existing.subprocess.kill();
-        } catch (err) {
-          logger.error(extractErrorLogData(err), 'DBGM-00120 Error killing subprocess');
-        }
+        closeChildProcess(existing.subprocess);
       }
       this.opened = this.opened.filter(x => x.conid != conid);
       this.closed[conid] = {

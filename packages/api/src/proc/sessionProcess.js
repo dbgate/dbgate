@@ -3,6 +3,12 @@ const path = require('path');
 const fs = require('fs');
 const _ = require('lodash');
 const childProcessChecker = require('../utility/childProcessChecker');
+const {
+  setupGracefulShutdown,
+  gracefulExit,
+  isCloseMessage,
+  isShuttingDown,
+} = require('../utility/gracefulChildShutdown');
 const { splitQuery } = require('dbgate-query-splitter');
 
 const { jsldir } = require('../utility/directories');
@@ -342,7 +348,14 @@ async function handleMessage({ msgtype, ...other }) {
   await handler(other);
 }
 
+async function closeConnection() {
+  if (!dbhan || !storedConnection) return;
+  const driver = requireEngineDriver(storedConnection);
+  await driver.close(dbhan);
+}
+
 function start() {
+  setupGracefulShutdown(closeConnection);
   childProcessChecker();
 
   lastPing = new Date().getTime();
@@ -351,9 +364,7 @@ function start() {
     const time = new Date().getTime();
     if (time - lastPing > SESSION_PING_TIMEOUT_MS) {
       logger.info('DBGM-00045 Session not alive, exiting');
-      const driver = requireEngineDriver(storedConnection);
-      await driver.close(dbhan);
-      process.exit(0);
+      await gracefulExit(0);
     }
 
     const useSessionTimeout =
@@ -371,14 +382,18 @@ function start() {
       executingScripts == 0
     ) {
       logger.info('DBGM-00046 Session not active, exiting');
-      const driver = requireEngineDriver(storedConnection);
-      await driver.close(dbhan);
-      process.exit(0);
+      await gracefulExit(0);
     }
   }, 10 * 1000);
 
   process.on('message', async message => {
+    if (isCloseMessage(message)) {
+      await gracefulExit(0);
+      return;
+    }
     if (handleProcessCommunication(message)) return;
+    // connection is being closed, ignore further requests
+    if (isShuttingDown()) return;
     try {
       await handleMessage(message);
     } catch (e) {

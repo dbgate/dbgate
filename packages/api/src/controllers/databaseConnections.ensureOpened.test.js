@@ -73,6 +73,8 @@ function createFakeSubprocess() {
   subprocess.send = jest.fn();
   // a real kill would emit 'exit' later; the fake does not, so tests control exits explicitly
   subprocess.kill = jest.fn();
+  subprocess.connected = true;
+  subprocess.exitCode = null;
   subprocess.stdout = new EventEmitter();
   subprocess.stderr = new EventEmitter();
   return subprocess;
@@ -173,8 +175,9 @@ describe('subprocess exit/error only affects its own entry (AC 3)', () => {
     'stale entry (closed, then reopened): %s of the old subprocess leaves the new connection alone',
     async eventName => {
       const first = await databaseConnections.ensureOpened(CONID, DB);
-      databaseConnections.close(CONID, DB); // kill=true, the fake kill does not emit exit
-      expect(first.subprocess.kill).toHaveBeenCalledTimes(1);
+      databaseConnections.close(CONID, DB); // kill=true: asks the subprocess to close (issue #1643)
+      expect(first.subprocess.send).toHaveBeenCalledWith({ msgtype: 'close' });
+      expect(first.subprocess.kill).not.toHaveBeenCalled();
       const closedAfterFirst = databaseConnections.closed[`${CONID}/${DB}`];
 
       const second = await databaseConnections.ensureOpened(CONID, DB);

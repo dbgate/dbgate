@@ -7,6 +7,8 @@ const jsldata = require('./jsldata');
 const path = require('path');
 const { handleProcessCommunication } = require('../utility/processComm');
 const processArgs = require('../utility/processArgs');
+const closeChildProcess = require('../utility/closeChildProcess');
+const { ensureParentNotShuttingDown } = closeChildProcess;
 const { appdir } = require('../utility/directories');
 const { getLogger, extractErrorLogData, removeSqlFrontMatter } = require('dbgate-tools');
 const pipeForkLogs = require('../utility/pipeForkLogs');
@@ -62,7 +64,8 @@ module.exports = {
   // and a session created by a logged-in user is not usable by another user
   async getSessionForRequest(sesid, req) {
     const session = this.opened.find(x => x.sesid == sesid);
-    if (!session) {
+    // killed session stays in opened until its process exits
+    if (!session || session.killed) {
       throw new Error('Invalid session');
     }
     if (req) {
@@ -213,12 +216,14 @@ module.exports = {
 
   create_meta: true,
   async create({ conid, database }, req) {
+    ensureParentNotShuttingDown();
     // connections.getCore performs no authorization of its own, and the session subprocess it
     // feeds is opened with the connection's full credentials, so the check has to happen here.
     await testConnectionPermission(conid, req);
     const sesid = crypto.randomUUID();
     const connection = await connections.getCore({ conid });
     const globalSettings = await config.getSettings();
+    ensureParentNotShuttingDown();
     const subprocess = fork(
       global['API_PACKAGE'] || process.argv[1],
       [
@@ -251,6 +256,8 @@ module.exports = {
       // @ts-ignore
       const { msgtype } = message;
       if (handleProcessCommunication(message, subprocess)) return;
+      // killed session is closing its connection - don't dispatch its remaining messages
+      if (newOpened.killed) return;
       this[`handle_${msgtype}`](sesid, message);
     });
     subprocess.on('exit', () => {
@@ -423,7 +430,7 @@ module.exports = {
   stopLoadingReader_meta: true,
   async stopLoadingReader({ jslid }, req) {
     const session = this.opened.find(x => x.loadingReader_jslid == jslid);
-    if (session && (!req || !session.ownerKey || session.ownerKey == getRequestUserKey(req))) {
+    if (session && !session.killed && (!req || !session.ownerKey || session.ownerKey == getRequestUserKey(req))) {
       this.kill({ sesid: session.sesid });
     }
     return true;
@@ -469,7 +476,8 @@ module.exports = {
   kill_meta: true,
   async kill({ sesid }, req) {
     const session = await this.getSessionForRequest(sesid, req);
-    session.subprocess.kill();
+    session.killed = true;
+    closeChildProcess(session.subprocess);
     this.dispatchMessage(sesid, 'Connection closed');
     return { state: 'ok' };
   },
