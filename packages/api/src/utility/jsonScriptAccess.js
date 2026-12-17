@@ -14,6 +14,7 @@ const {
 const { checkSecureDirectoriesInScript, checkSecureFilePathsWithoutDirectory } = require('./security');
 const { archivedir } = require('./directories');
 const requireEngineDriver = require('./requireEngineDriver');
+const { testJslidAccess } = require('./jslidOwners');
 const path = require('path');
 
 // JSON scripts (import/export, data deployer, import preview) are built by the web client and run
@@ -109,6 +110,11 @@ async function checkShellFunctionCall(functionName, props, req, hostConnection =
   const isDatabaseFunction = DATABASE_READERS.includes(functionName) || DATABASE_WRITERS.includes(functionName);
   if (!isFileFunction && !isDatabaseFunction) {
     throw new Error(`DBGM-00000 Function ${functionName.substring(0, 100)} is not allowed in scripts`);
+  }
+
+  // reads a result set by id, as the jsldata routes do
+  if (functionName == 'jslDataReader') {
+    testJslidAccess(props?.jslid, req);
   }
 
   if (functionName == 'archiveWriter' || (isWriterFunction(functionName) && isArchiveFile(props?.fileName))) {

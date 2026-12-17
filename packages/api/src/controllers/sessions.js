@@ -19,6 +19,8 @@ const {
 } = require('../utility/hasPermission');
 const { verifyTeamFileExecToken } = require('../utility/teamFileExecToken');
 const requireEngineDriver = require('../utility/requireEngineDriver');
+// ties a session, and the result sets it makes, to the user who created it
+const { getRequestUserKey, setJslidUser, setJslidOwner } = require('../utility/jslidOwners');
 
 const logger = getLogger('sessions');
 
@@ -40,21 +42,6 @@ const sessionOwnerKey = sesid => socket.sessionOwnerKey(sesid);
 // "." is refused too, so an app query always lives in a real app folder, not in the appdir() root
 function isSafeAppFileName(name) {
   return typeof name == 'string' && name.length > 0 && name != '.' && !/[\\/\0]|\.\./.test(name);
-}
-
-// Identifies the logged-in user of a request, to tie a session to the user who created it.
-// licenseUid names the login (ad:<login>, local:<login>, ...), while userId can be shared - AD
-// logins without a storage row all get -1. A database login is a login to one connection.
-// Basic auth sets req.auth, not req.user.
-function getRequestUserKey(req) {
-  if (!req?.user) {
-    return req?.auth?.user != null ? JSON.stringify(['basic-auth', req.auth.user]) : null;
-  }
-  return JSON.stringify([
-    req.user.amoid ?? null,
-    req.user.licenseUid ?? req.user.login ?? req.user.userId ?? null,
-    req.user.conid ?? null,
-  ]);
 }
 
 module.exports = {
@@ -136,6 +123,7 @@ module.exports = {
 
   handle_recordset(sesid, props) {
     const { jslid, resultIndex } = props;
+    setJslidUser(jslid, this.opened.find(x => x.sesid == sesid)?.ownerKey);
     socket.emitOwned(sessionOwnerKey(sesid), `session-recordset-${sesid}`, { jslid, resultIndex });
   },
 
@@ -160,6 +148,7 @@ module.exports = {
 
   handle_initializeFile(sesid, props) {
     const { jslid } = props;
+    setJslidUser(jslid, this.opened.find(x => x.sesid == sesid)?.ownerKey);
     socket.emitOwned(sessionOwnerKey(sesid), `session-initialize-file-${jslid}`);
   },
 
@@ -410,6 +399,7 @@ module.exports = {
     const session = this.opened.find(x => x.sesid == sesid);
     session.killOnDone = true;
     const jslid = crypto.randomUUID();
+    setJslidOwner(jslid, req);
     session.loadingReader_jslid = jslid;
     const fileName = queryName && appFolder ? path.join(appdir(), appFolder, `${queryName}.query.sql`) : null;
 
@@ -437,6 +427,7 @@ module.exports = {
     await testStandardPermission('dbops/profiler', req);
     const jslid = crypto.randomUUID();
     const session = await this.getSessionForRequest(sesid, req);
+    setJslidOwner(jslid, req);
 
     logger.info({ sesid }, 'DBGM-00021 Starting profiler');
     session.loadingReader_jslid = jslid;

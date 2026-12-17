@@ -12,6 +12,7 @@ const {
 const socket = require('../utility/socket');
 const loadFilesRecursive = require('../utility/loadFilesRecursive');
 const getJslFileName = require('../utility/getJslFileName');
+const { testJslidAccess } = require('../utility/jslidOwners');
 const { getLogger, extractErrorLogData, jsonLinesParse } = require('dbgate-tools');
 const dbgateApi = require('../shell');
 const jsldata = require('./jsldata');
@@ -311,6 +312,7 @@ module.exports = {
     await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
+    testJslidAccess(jslid, req);
     const source = getJslFileName(jslid);
     const target = path.join(resolveArchiveFolder(folder), `${file}.jsonl`);
     if (changeSet) {
