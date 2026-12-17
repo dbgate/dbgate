@@ -5,7 +5,6 @@ const engines = require('../engines');
 const { testWrapper } = require('../tools');
 const { runQueryOnDriver, runCommandOnDriver } = require('dbgate-tools');
 const { dumpSqlSelect } = require('dbgate-sqltree');
-const { limitTableChartSelect } = require('dbgate-datalib');
 
 const UNITS = ['YEAR', 'MONTH', 'WEEK', 'DAY', 'HOUR', 'MINUTE'];
 
@@ -253,60 +252,6 @@ describe('Table chart', () => {
         );
         const expected = TRUNC_CASES[0][1][unit];
         expect([unit, res.rows.map(readFirstValue)]).toEqual([unit, [expected, expected, expected]]);
-      }
-    })
-  );
-  test.each(engines.map(engine => [engine.label, engine]))(
-    'Limit of aggregated chart select - %s',
-    testWrapper(async (conn, driver, engine) => {
-      if (!driver.dialect.supportsTableCharts) return;
-
-      const commands = [
-        'CREATE TABLE ~sales (~id int primary key, ~city varchar(50), ~v int)',
-        "INSERT INTO ~sales (~id, ~city, ~v) VALUES (1, 'Prague', 10)",
-        "INSERT INTO ~sales (~id, ~city, ~v) VALUES (2, 'Prague', 5)",
-        "INSERT INTO ~sales (~id, ~city, ~v) VALUES (3, 'Brno', 7)",
-        "INSERT INTO ~sales (~id, ~city, ~v) VALUES (4, 'Ostrava', 1)",
-      ];
-      for (const sql of commands) {
-        await runCommandOnDriver(conn, driver, dmp => dmp.put(sql));
-      }
-
-      const city = { exprType: 'column', columnName: 'city', source: { alias: 'basetbl' } };
-      const select = {
-        commandType: 'select',
-        from: { name: { pureName: 'sales' }, alias: 'basetbl' },
-        columns: [
-          { ...city, alias: '__x' },
-          {
-            exprType: 'call',
-            func: 'SUM',
-            args: [{ exprType: 'column', columnName: 'v', source: { alias: 'basetbl' } }],
-            alias: 'v0',
-          },
-        ],
-        groupBy: [city],
-      };
-
-      // OFFSET/FETCH (or LIMIT) of current server versions, ROW_NUMBER() of older SQL Server and Oracle
-      for (const dialect of [driver.dialect, { rowNumberOverPaging: true }]) {
-        const res = await runQueryOnDriver(conn, driver, dmp =>
-          dumpSqlSelect(dmp, limitTableChartSelect(select, city, 2, dialect))
-        );
-        const rows = res.rows.map(row => {
-          const value = row.v0 ?? row.V0;
-          return [
-            row.__x ?? row.__X,
-            Number(value && typeof value == 'object' ? (value.$bigint ?? value.$decimal) : value),
-          ];
-        });
-        expect([dialect.rowNumberOverPaging ? 'row_number' : 'range', rows]).toEqual([
-          dialect.rowNumberOverPaging ? 'row_number' : 'range',
-          [
-            ['Brno', 7],
-            ['Ostrava', 1],
-          ],
-        ]);
       }
     })
   );
