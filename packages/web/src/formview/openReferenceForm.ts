@@ -8,6 +8,7 @@ export default function openReferenceForm(rowData, column, conid, database) {
       title: column.foreignKey.refTableName,
       icon: 'img table',
       tabComponent: 'TableDataTab',
+      focused: true,
       props: {
         schemaName: column.foreignKey.refSchemaName,
         pureName: column.foreignKey.refTableName,
@@ -42,6 +43,7 @@ export function openPrimaryKeyForm(rowData, baseTable, conid, database) {
       title: baseTable.pureName,
       icon: 'img table',
       tabComponent: 'TableDataTab',
+      focused: true,
       props: {
         schemaName: baseTable.schemaName,
         pureName: baseTable.pureName,
