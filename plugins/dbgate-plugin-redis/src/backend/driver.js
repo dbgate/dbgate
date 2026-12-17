@@ -344,7 +344,7 @@ const driver = {
       if (_.isNumber(database)) db = database;
       if (ssl) {
         ssl = {
-          ..._.omit(ssl, ['rejectUnauthorized', 'password']),
+          ..._.omit(ssl, ['password']),
           passphrase: ssl.password,
         };
       }
