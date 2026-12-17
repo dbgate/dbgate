@@ -114,6 +114,9 @@ module.exports = {
   runnerOwnerKey(runid) {
     return `runner:${runid}`;
   },
+  connectionTestOwnerKey(conid) {
+    return `connection-test:${conid}`;
+  },
   setOwner(key, strmid) {
     if (!strmid) return;
     owners.delete(key);

@@ -61,6 +61,7 @@ const {
   isValidRunId,
 } = require('../utility/security');
 const { checkJsonScriptAccess } = require('../utility/jsonScriptAccess');
+const { claimSesidUser, getSesidUser, setJslidUser } = require('../utility/jslidOwners');
 const { getSshTunnel } = require('../utility/sshTunnel');
 const sessions = require('./sessions');
 const jsldata = require('./jsldata');
@@ -179,15 +180,19 @@ module.exports = {
 
   handle_recordset(conid, database, props) {
     const { jslid, resultIndex } = props;
+    setJslidUser(jslid, getSesidUser(props.sesid));
     socket.emitOwned(socket.sessionOwnerKey(props.sesid), `session-recordset-${props.sesid}`, { jslid, resultIndex });
   },
 
   handle_stats(conid, database, stats) {
-    jsldata.notifyChangedStats(stats);
+    // the session query of single-connection drivers (executeSessionQuery) - stats without a
+    // session have no owner, and are not sent to any stream
+    jsldata.notifyChangedStats(stats, stats.sesid ? socket.sessionOwnerKey(stats.sesid) : undefined);
   },
 
   handle_initializeFile(conid, database, props) {
     const { jslid, sesid } = props;
+    setJslidUser(jslid, getSesidUser(sesid));
     socket.emitOwned(socket.sessionOwnerKey(sesid), `session-initialize-file-${jslid}`);
   },
 
@@ -1481,6 +1486,7 @@ module.exports = {
     await testStandardPermission('dbops/query', req);
     await testDatabaseRolePermission(conid, database, 'run_script', req);
     socket.claimOwner(socket.sessionOwnerKey(sesid), socket.getStrmidFromRequest(req));
+    claimSesidUser(sesid, req);
     logger.info({ sesid, sql }, 'DBGM-00010 Processing query');
     sessions.dispatchMessage(sesid, {
       message: 'Query execution started',

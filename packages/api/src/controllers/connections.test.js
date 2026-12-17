@@ -12,7 +12,11 @@ jest.mock('../utility/directories', () => ({
   datadir: jest.fn(() => '/nonexistent-datadir'),
   filesdir: jest.fn(() => '/nonexistent-filesdir'),
 }));
-jest.mock('../utility/socket', () => ({ emitChanged: jest.fn(), emit: jest.fn() }));
+jest.mock('../utility/socket', () => ({
+  ...jest.requireActual('../utility/socket'),
+  emitChanged: jest.fn(),
+  emit: jest.fn(),
+}));
 jest.mock('../utility/crypting', () => ({
   encryptConnection: jest.fn(x => x),
   maskConnection: jest.fn(x => x),
@@ -198,6 +202,56 @@ describe('connections/save-volatile', () => {
     );
     const res = await connections.saveVolatile({ conid: 'allowed', password: 'x' }, restricted);
     expect(res).toEqual(expect.objectContaining({ server: 'db1', password: 'x', unsaved: true }));
+  });
+});
+
+// GHSA-xjfh-5q49-39f5 (the same broadcast): the result of a test that waits for a database login
+// went to every stream, with the id of the new volatile connection holding the entered credentials
+describe('connections/test waiting for a database login', () => {
+  const socket = require('../utility/socket');
+
+  function dbLoginSubprocess() {
+    const subprocess = new EventEmitter();
+    subprocess.send = jest.fn(msg =>
+      setImmediate(() =>
+        subprocess.emit(
+          'message',
+          msg.isVolatileResolved
+            ? { msgtype: 'connected', version: 'x' }
+            : { msgtype: 'missingCredentials', missingCredentialsDetail: { redirectToDbLogin: true } }
+        )
+      )
+    );
+    return subprocess;
+  }
+
+  test('the result goes only to the tab that started the test', async () => {
+    fork.mockImplementation(() => dbLoginSubprocess());
+    const tabA = { ...admin, headers: { 'x-dbgate-strmid': 'tab-a' } };
+    const resp = await connections.test({ connection: storedConnections[0] }, tabA);
+    expect(resp.missingCredentials).toBe(true);
+
+    const volatile = await connections.saveVolatile(
+      { conid: 'allowed', password: 'x' },
+      { ...admin, headers: { 'x-dbgate-strmid': 'login-tab' } }
+    );
+    await new Promise(resolve => setImmediate(resolve));
+
+    expect(socket.emit).toHaveBeenCalledTimes(1);
+    expect(socket.emit).toHaveBeenCalledWith(
+      'connection-test-result-allowed',
+      expect.objectContaining({ msgtype: 'connected', volatileConId: volatile._id }),
+      'tab-a'
+    );
+  });
+
+  test('without a stream id the result is sent to no stream', async () => {
+    fork.mockImplementation(() => dbLoginSubprocess());
+    socket.removeOwner(socket.connectionTestOwnerKey('allowed'));
+    await connections.test({ connection: storedConnections[0] }, admin);
+    await connections.saveVolatile({ conid: 'allowed', password: 'x' }, admin);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(socket.emit).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,13 @@
 import _uniq from 'lodash/uniq';
 import _cloneDeepWith from 'lodash/cloneDeepWith';
-import { evalShellApiFunctionName, compileShellApiFunctionName, extractShellApiPlugins, assertValidJsIdentifier, assertValidShellApiFunctionName } from './packageTools';
+import {
+  evalShellApiFunctionName,
+  compileShellApiFunctionName,
+  extractShellApiPlugins,
+  assertValidJsIdentifier,
+  assertValidShellApiFunctionName,
+  jsonToScriptLiteral,
+} from './packageTools';
 
 // Line terminators (LF, CR, U+2028, U+2029) end a `//` comment; keep every line commented so
 // comment/schedule text from a JSON script cannot break out and run as code. GHSA-rfx7-cmmf-7ff7
@@ -56,7 +63,7 @@ export class ScriptWriterJavaScript implements ScriptWriterGeneric {
 
   assignCore(variableName, functionName, props) {
     assertValidJsIdentifier(variableName, 'variableName');
-    this._put(`const ${variableName} = await ${functionName}(${JSON.stringify(props)});`);
+    this._put(`const ${variableName} = await ${functionName}(${jsonToScriptLiteral(props)});`);
   }
 
   assign(variableName, functionName, props) {
@@ -66,7 +73,7 @@ export class ScriptWriterJavaScript implements ScriptWriterGeneric {
 
   assignValue(variableName, jsonValue) {
     assertValidJsIdentifier(variableName, 'variableName');
-    this._put(`const ${variableName} = ${JSON.stringify(jsonValue)};`);
+    this._put(`const ${variableName} = ${jsonToScriptLiteral(jsonValue)};`);
   }
 
   requirePackage(packageName) {
@@ -81,18 +88,18 @@ export class ScriptWriterJavaScript implements ScriptWriterGeneric {
       assertValidJsIdentifier(colmapVar, 'colmapVar');
       opts += `columns: ${colmapVar}, `;
     }
-    if (progressName) opts += `progressName: ${JSON.stringify(progressName)}, `;
+    if (progressName) opts += `progressName: ${jsonToScriptLiteral(progressName)}, `;
     opts += '}';
 
     this._put(`await dbgateApi.copyStream(${sourceVar}, ${targetVar}, ${opts});`);
   }
 
   importDatabase(options) {
-    this._put(`await dbgateApi.importDatabase(${JSON.stringify(options)});`);
+    this._put(`await dbgateApi.importDatabase(${jsonToScriptLiteral(options)});`);
   }
 
   dataReplicator(options) {
-    this._put(`await dbgateApi.dataReplicator(${JSON.stringify(options, null, 2)});`);
+    this._put(`await dbgateApi.dataReplicator(${jsonToScriptLiteral(options, 2)});`);
   }
 
   comment(s) {

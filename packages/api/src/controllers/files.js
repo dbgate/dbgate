@@ -2,6 +2,7 @@ const fs = require('fs-extra');
 const path = require('path');
 const crypto = require('crypto');
 const { filesdir, archivedir, resolveArchiveFolder, uploadsdir, appdir, jsldir } = require('../utility/directories');
+const { setJslidOwner } = require('../utility/jslidOwners');
 const getChartExport = require('../utility/getChartExport');
 const {
   hasPermission,
@@ -638,6 +639,7 @@ module.exports = {
   async fillAppLogs({ dateFrom = 0, dateTo = new Date().getTime(), prepareForExport = false }, req) {
     await testStandardPermission('application-log', req);
     const jslid = crypto.randomUUID();
+    setJslidOwner(jslid, req);
     const outputFile = path.join(jsldir(), `${jslid}.jsonl`);
     await copyAppLogsIntoFile(dateFrom, dateTo, outputFile, prepareForExport);
     return {
