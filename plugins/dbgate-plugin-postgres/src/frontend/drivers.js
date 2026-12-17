@@ -416,8 +416,6 @@ EXECUTE FUNCTION function_name();`,
       command,
       args,
       env: { PGPASSWORD: connection.password },
-      // the API checks the file for client commands (\!, \o |...) before running it
-      clientCommandSyntax: 'psql',
     };
   },
   transformNativeCommandMessage(message) {

@@ -16,7 +16,6 @@ export * from './diffTools';
 export * from './schemaEditorTools';
 export * from './yamlModelConv';
 export * from './stringTools';
-export * from './sqlClientCommands';
 export * from './computeDiffRows';
 export * from './preloadedRowsTools';
 export * from './ScriptWriter';

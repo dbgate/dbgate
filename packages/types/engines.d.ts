@@ -210,12 +210,6 @@ export interface CommandLineDefinition {
   args: string[];
   env?: { [key: string]: string };
   stdinFilePath?: string;
-  /**
-   * Restore only: the client command syntax of the file the command runs. Native restore checks the
-   * file for client commands running a shell command or working with local files, and refuses a
-   * driver without it.
-   */
-  clientCommandSyntax?: 'mysql' | 'psql';
 }
 
 interface BackupRestoreSettingsBase {
