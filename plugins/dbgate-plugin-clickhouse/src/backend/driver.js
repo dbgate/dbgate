@@ -10,12 +10,21 @@ const driver = {
   ...driverBase,
   analyserClass: Analyser,
   // creating connection
-  async connect({ server, port, user, password, database, useDatabaseUrl, databaseUrl }) {
+  async connect({ server, port, user, password, database, useDatabaseUrl, databaseUrl, ssl }) {
+    let tls;
+    // the client treats cert + key as certificate authentication, which ClickHouse does not allow together with a password
+    if (ssl?.cert && ssl?.key && !password) {
+      tls = { ca_cert: ssl.ca, cert: ssl.cert, key: ssl.key };
+    } else if (ssl?.ca) {
+      tls = { ca_cert: ssl.ca };
+    }
+
     const client = createClient({
       url: databaseUrl,
       username: user,
       password: password,
       database,
+      tls,
     });
 
     return {
