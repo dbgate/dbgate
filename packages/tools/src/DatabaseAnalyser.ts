@@ -315,7 +315,7 @@ export class DatabaseAnalyser<TClient = any> {
   }
 
   feedback(obj) {
-    if (this.dbhan.feedback) {
+    if (this.dbhan?.feedback) {
       this.dbhan.feedback(obj);
     }
     if (obj && obj.analysingMessage) {
