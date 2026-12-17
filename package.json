@@ -1,6 +1,6 @@
 {
   "private": true,
-  "version": "7.3.8-premium-beta.5",
+  "version": "7.3.8-beta.6",
   "name": "dbgate-all",
   "workspaces": [
     "packages/*",
