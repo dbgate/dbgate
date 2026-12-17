@@ -9,6 +9,17 @@ Builds:
 - linux - application for linux
 - win - application for Windows
 
+## 7.4.0
+
+- ADDED: Table charts – a chart from a table or view (from the database tree or the data grid toolbar) with data filtered by the grid filters and aggregated in the database; supports PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and SQLite (Premium)
+- ADDED: Export charts to PNG and SVG (Premium)
+- ADDED: Undo/redo of chart settings and loading indicators in charts (Premium)
+- CHANGED: Chart opened from a query is shown below the query, with Expand/Collapse buttons for the full tab view (Premium)
+- CHANGED: Data grid toolbar shows all buttons right after opening a table, without clicking into the grid; with two tab panels side by side, the buttons act on the grid in their own panel
+- FIXED: Many chart fixes – weekly timeline, pie chart "Other" slice, time of day and SQL Server rowversion columns, AVG of integer columns on SQL Server, values 0 and false as categories, mixed bar + line charts in AI chat (Premium)
+- FIXED: macOS universal build
+- FIXED: Addressed multiple security issues
+
 ## 7.3.7
 
 - ADDED: Copy data grid rows as a Markdown table #1634
