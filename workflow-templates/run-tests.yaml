@@ -12,19 +12,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   all-tests:
     runs-on: ubuntu-latest
 
     steps:
       - name: Use Node.js 24.x
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v1.4.6
         with:
           node-version: 24.x
 
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v3.7.0
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - _include: checkout-and-merge-pro
 

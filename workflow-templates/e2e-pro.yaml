@@ -13,19 +13,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   e2e-tests:
     runs-on: ubuntu-latest
 
     steps:
       - name: Use Node.js 24.x
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v1.4.6
         with:
           node-version: 24.x
 
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v3.7.0
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - _include: checkout-and-merge-pro
 
@@ -62,7 +66,7 @@ jobs:
           cp ../dbgate-merged/e2e-tests/screenshots/*.png screenshots/
 
       - name: Upload E2E screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: screenshots
           path: screenshots

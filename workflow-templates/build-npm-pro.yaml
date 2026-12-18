@@ -31,11 +31,12 @@ jobs:
         env:
           GITHUB_CONTEXT: ${{ toJson(github) }}
         run: echo "$GITHUB_CONTEXT"
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v2.8.0
         with:
           fetch-depth: 1
+          persist-credentials: false
       - name: Use Node.js 24.x
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v1.4.6
         with:
           node-version: 24.x
 

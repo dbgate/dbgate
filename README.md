@@ -225,6 +225,10 @@ E2E tests (Cypress):
 yarn cy:open
 ```
 
+## GitHub workflows
+
+The files in `.github/workflows` are generated from `workflow-templates` with `yarn workflows`. The actions they use are locked in `.github/workflows/actions.lock`, GitHub's [workflow dependency lockfile](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies). After adding or changing a `uses:` line in a template, run `yarn workflows`, then `gh actions-lock` at the repository root (a GitHub CLI extension, `gh extension install github/gh-actions-lock`), and commit the lockfile with the change.
+
 ## How to create plugin
 
 Creating plugin is described in [documentation](https://docs.dbgate.io/plugin-development)

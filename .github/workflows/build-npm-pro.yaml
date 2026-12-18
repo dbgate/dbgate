@@ -22,18 +22,20 @@ jobs:
         env:
           GITHUB_CONTEXT: ${{ toJson(github) }}
         run: echo "$GITHUB_CONTEXT"
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v2.8.0
         with:
           fetch-depth: 1
+          persist-credentials: false
       - name: Use Node.js 24.x
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v1.4.6
         with:
           node-version: 24.x
       - name: Checkout dbgate/dbgate-pro
-        uses: actions/checkout@v2
+        uses: actions/checkout@v2.8.0
         with:
           repository: dbgate/dbgate-pro
           token: ${{ secrets.GH_TOKEN }}
+          persist-credentials: false
           path: dbgate-pro
           ref: fc175b535f7ffb432d7deb20deac25e5fa7310a4
       - name: Diflow install

@@ -7,6 +7,8 @@ name: Docker image Community
     tags:
       - v[0-9]+.[0-9]+.[0-9]+
       - v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ${{ matrix.os }}
@@ -19,12 +21,13 @@ jobs:
         env:
           GITHUB_CONTEXT: ${{ toJson(github) }}
         run: echo "$GITHUB_CONTEXT"
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v2.8.0
         with:
           fetch-depth: 1
+          persist-credentials: false
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@818d4b7b91585d195f67373fd9cb0332e31a7175
+        uses: docker/metadata-action@v4.6.0
         with:
           images: dbgate/dbgate
           flavor: |
@@ -36,7 +39,7 @@ jobs:
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-docker.') && !contains(github.ref_name, '-beta.') }}
       - name: Docker alpine meta
         id: alpmeta
-        uses: docker/metadata-action@818d4b7b91585d195f67373fd9cb0332e31a7175
+        uses: docker/metadata-action@v4.6.0
         with:
           images: |
             dbgate/dbgate
@@ -48,7 +51,7 @@ jobs:
             type=match,pattern=\d+.\d+.\d+,suffix=-alpine,enable=${{ !contains(github.ref_name, '-docker.') && !contains(github.ref_name, '-beta.') }}
             type=raw,value=alpine,enable=${{ !contains(github.ref_name, '-docker.') && !contains(github.ref_name, '-beta.') }}
       - name: Use Node.js 24.x
-        uses: actions/setup-node@v1
+        uses: actions/setup-node@v1.4.6
         with:
           node-version: 24.x
       - name: adjustPackageJson
@@ -70,23 +73,23 @@ jobs:
 
           yarn run prepare:docker
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@2b82ce82d56a2a04d2637cd93a637ae1b359c0a7
+        uses: docker/setup-qemu-action@v2.2.0
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@885d1462b80bc1c1c7f0b00334ad271f09369c55
+        uses: docker/setup-buildx-action@v2.10.0
       - name: Login to DockerHub
-        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc
+        uses: docker/login-action@v2.2.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
       - name: Build and push
-        uses: docker/build-push-action@1104d471370f9806843c095c1db02b5a90c5f8b6
+        uses: docker/build-push-action@v3.3.1
         with:
           push: true
           context: ./docker
           tags: ${{ steps.meta.outputs.tags }}
           platforms: linux/amd64,linux/arm64
       - name: Build and push alpine
-        uses: docker/build-push-action@1104d471370f9806843c095c1db02b5a90c5f8b6
+        uses: docker/build-push-action@v3.3.1
         with:
           push: true
           context: ./docker

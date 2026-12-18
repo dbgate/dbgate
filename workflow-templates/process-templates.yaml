@@ -7,22 +7,26 @@ on:
     paths:
       - "workflow-templates/**"
 
+permissions:
+  contents: read # the push uses WORKFLOW_CHANGE_ACCESS_TOKEN
+
 jobs:
   update-workflows:
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v3.7.0
         with:
           token: ${{ secrets.WORKFLOW_CHANGE_ACCESS_TOKEN }}
+          persist-credentials: false
           
       - name: git pull
         run: |
           git pull
 
       - name: Set up Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v3.9.1
         with:
           node-version: 24
 
@@ -52,7 +56,7 @@ jobs:
           fi
 
       - name: Push changes
-        uses: ad-m/github-push-action@40bf560936a8022e68a3c00e7d2abefaf01305a6 # v0.6.0
+        uses: ad-m/github-push-action@v0.6.0
         with:
           github_token: ${{ secrets.WORKFLOW_CHANGE_ACCESS_TOKEN }}
           branch: master
