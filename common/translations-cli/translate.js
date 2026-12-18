@@ -18,6 +18,7 @@ const languageNames = {
     'ko.json': 'Korean',
     'pt.json': 'Portuguese',
     'sk.json': 'Slovak',
+    'sv.json': 'Swedish',
     'zh.json': 'Chinese'
 };
 
