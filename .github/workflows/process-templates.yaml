@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v3.7.0
         with:
           token: ${{ secrets.WORKFLOW_CHANGE_ACCESS_TOKEN }}
           persist-credentials: false
@@ -23,7 +23,7 @@ jobs:
         run: |
           git pull
       - name: Set up Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v3.9.1
         with:
           node-version: 24
       - name: Install dependencies
@@ -48,7 +48,7 @@ jobs:
             echo "No changes to commit"
           fi
       - name: Push changes
-        uses: ad-m/github-push-action@40bf560936a8022e68a3c00e7d2abefaf01305a6
+        uses: ad-m/github-push-action@v0.6.0
         with:
           github_token: ${{ secrets.WORKFLOW_CHANGE_ACCESS_TOKEN }}
           branch: master

@@ -2,7 +2,7 @@ _module: true
 
 checkout-and-merge-pro:
   - name: Checkout dbgate/dbgate-pro
-    uses: actions/checkout@v2
+    uses: actions/checkout@v2.8.0
     with:
       repository: dbgate/dbgate-pro
       token: ${{ secrets.GH_TOKEN }}

@@ -161,6 +161,9 @@ function processFiles() {
 function deleteOldFiles() {
   const files = fs.readdirSync(outdir);
   for (const file of files) {
+    if (file === 'actions.lock') {
+      continue;
+    }
     fs.unlinkSync(path.join(outdir, file));
   }
 }
