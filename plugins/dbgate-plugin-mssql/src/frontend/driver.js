@@ -7,6 +7,7 @@ const spatialTypes = ['GEOGRAPHY'];
 
 /** @type {import('dbgate-types').SqlDialect} */
 const dialect = {
+  supportsTableCharts: true,
   limitSelect: true,
   rangeSelect: true,
   topRecords: true,
@@ -29,7 +30,7 @@ const dialect = {
   anonymousPrimaryKey: false,
   dropIndexContainsTableSpec: true,
   quoteIdentifier(s) {
-    return `[${s}]`;
+    return `[${String(s).replace(/]/g, ']]')}]`;
   },
 
   createColumn: true,
@@ -139,6 +140,8 @@ const dialect = {
 const driver = {
   ...driverBase,
   supportsServerSummary: true,
+  supportsServerSqlChat: true,
+  supportsServerCrossDatabaseQuery: true,
   dumperClass: MsSqlDumper,
   dialect,
   readOnlySessions: false,
@@ -185,7 +188,62 @@ const driver = {
   isolationLevels: ['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SNAPSHOT', 'SERIALIZABLE'],
   supportsIncrementalAnalysis: true,
   defaultIsolationLevel: 'READ COMMITTED',
+  supportsNodejsBackup: true,
+  supportsNodejsRestore: true,
+  nodejsBackupTool: 'dbgate-mssql-dumper',
+  nodejsRestoreTool: 'dbgate-mssql-dumper',
   // databaseUrlPlaceholder: 'e.g. server=localhost&authentication.type=default&authentication.type.user=myuser&authentication.type.password=pwd&options.database=mydb',
+
+  getNativeOperationFormArgs(operation) {
+    if (operation == 'backup') {
+      return [
+        {
+          type: 'select',
+          label: __t('mssqlDriver.backupTool', { defaultMessage: 'Backup tool' }),
+          name: 'backupTool',
+          default: 'dbgate-mssql-dumper',
+          testId: 'BackupDatabaseTab_backupTool',
+          options: [{ name: 'dbgate-mssql-dumper', value: 'dbgate-mssql-dumper' }],
+        },
+        {
+          type: 'checkbox',
+          label: __t('mssqlDriver.dataOnly', { defaultMessage: 'Dump only data (without structure)' }),
+          name: 'dataOnly',
+          testId: 'BackupDatabaseTab_dataOnly',
+          default: false,
+        },
+        {
+          type: 'checkbox',
+          label: __t('mssqlDriver.schemaOnly', { defaultMessage: 'Dump schema only (no data)' }),
+          name: 'schemaOnly',
+          testId: 'BackupDatabaseTab_schemaOnly',
+          default: false,
+        },
+        {
+          type: 'checkbox',
+          label: __t('mssqlDriver.includeDropStatements', {
+            defaultMessage: 'Include DROP statements before creating objects',
+          }),
+          name: 'includeDropStatements',
+          testId: 'BackupDatabaseTab_includeDropStatements',
+          default: false,
+        },
+      ];
+    }
+    if (operation == 'restore') {
+      return [
+        {
+          type: 'select',
+          label: __t('mssqlDriver.restoreTool', { defaultMessage: 'Restore tool' }),
+          name: 'restoreTool',
+          default: 'dbgate-mssql-dumper',
+          testId: 'RestoreDatabaseTab_restoreTool',
+          options: [{ name: 'dbgate-mssql-dumper', value: 'dbgate-mssql-dumper' }],
+        },
+      ];
+    }
+    return null;
+  },
 
   getNewObjectTemplates() {
     return [

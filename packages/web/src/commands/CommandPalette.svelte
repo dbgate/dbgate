@@ -79,6 +79,7 @@
   import fuzzy from 'fuzzy';
   import { databaseObjectIcons, handleDatabaseObjectClick } from '../appobj/DatabaseObjectAppObject.svelte';
   import FontIcon from '../icons/FontIcon.svelte';
+  import { runWithCommandSource } from './commandSource';
   import {
     commandsCustomized,
     currentDatabase,
@@ -97,6 +98,7 @@
   import { _tval, _t } from '../translations';
   import { getDriverIcon } from '../utility/driverIcons';
   import { currentThemeType } from '../plugins/themes';
+  import { HIGHLIGHT_END, HIGHLIGHT_START, splitHighlightedText } from '../utility/highlightSegments';
 
   let domInput;
   let filter = '';
@@ -134,13 +136,13 @@
       ).filter(x => !x.isGroupCommand),
       {
         extract: x => _tval(x.text),
-        pre: '<b>',
-        post: '</b>',
+        pre: HIGHLIGHT_START,
+        post: HIGHLIGHT_END,
       }
     )
     .map(x => ({
       ...x.original,
-      text: x.string,
+      textSegments: splitHighlightedText(x.string),
     }));
 
   function handleCommand(command) {
@@ -151,7 +153,7 @@
       selectedIndex = 0;
     } else {
       $visibleCommandPalette = null;
-      command.onClick();
+      runWithCommandSource('palette', () => command.onClick());
     }
   }
 
@@ -236,7 +238,8 @@
               {#if command.icon}
                 <span class="mr-1"><FontIcon icon={command.icon} /></span>
               {/if}
-              {@html command.text}
+              <!-- one line on purpose: whitespace between the segments would show up between the characters -->
+              {#each command.textSegments as seg}{#if seg.highlighted}<b>{seg.text}</b>{:else}{seg.text}{/if}{/each}
             </div>
             {#if command.keyText}
               <div class="shortcut">{formatKeyText(command.keyText)}</div>
@@ -276,9 +279,10 @@
     position: relative;
     z-index: 2;
     width: 600px;
+    max-width: calc(100vw - 24px);
     background: var(--theme-modal-background);
     border: var(--theme-modal-border);
-    border-radius: 6px;
+    border-radius: var(--dim-radius-lg);
     box-shadow: var(--theme-modal-shadow);
     overflow: hidden;
   }

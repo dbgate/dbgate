@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appLocalStorage } from '../utility/appStorage';
   import { onMount } from 'svelte';
   import { getConfig } from '../utility/metadataLoaders';
   import { handleAuthOnStartup } from '../clientAuth';
@@ -25,8 +26,8 @@
   });
 
   const isDark =
-    localStorage.getItem('currentThemeType') === 'dark' ||
-    (!localStorage.getItem('currentThemeType') &&
+    appLocalStorage.getItem('currentThemeType') === 'dark' ||
+    (!appLocalStorage.getItem('currentThemeType') &&
       window.matchMedia &&
       window.matchMedia('(prefers-color-scheme: dark)').matches);
 </script>
@@ -96,7 +97,8 @@
     /* max-width: 600px;
         width: 40vw; */
     border: var(--theme-card-border);
-    border-radius: 4px;
+    border-radius: var(--dim-radius-lg);
+    box-shadow: var(--theme-popup-shadow);
     background-color: var(--theme-content-background);
     position: relative;
   }
@@ -115,6 +117,16 @@
     display: flex;
     flex-wrap: wrap;
     width: 600px;
+    max-width: 100%;
+  }
+
+  @media (max-width: 640px) {
+    .box {
+      max-width: calc(100vw - 24px);
+    }
+    .text {
+      display: none;
+    }
   }
 
   .titlebar {

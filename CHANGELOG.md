@@ -9,6 +9,105 @@ Builds:
 - linux - application for linux
 - win - application for Windows
 
+## 7.4.0
+
+- ADDED: Table charts – a chart from a table or view (from the database tree or the data grid toolbar) with data filtered by the grid filters and aggregated in the database; supports PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and SQLite (Premium)
+- ADDED: Export charts to PNG and SVG (Premium)
+- ADDED: Undo/redo of chart settings and loading indicators in charts (Premium)
+- CHANGED: Chart opened from a query is shown below the query, with Expand/Collapse buttons for the full tab view (Premium)
+- CHANGED: Data grid toolbar shows all buttons right after opening a table, without clicking into the grid; with two tab panels side by side, the buttons act on the grid in their own panel
+- FIXED: Many chart fixes – weekly timeline, pie chart "Other" slice, time of day and SQL Server rowversion columns, AVG of integer columns on SQL Server, values 0 and false as categories, mixed bar + line charts in AI chat (Premium)
+- FIXED: macOS universal build
+- FIXED: Addressed multiple security issues
+
+## 7.3.7
+
+- ADDED: Copy data grid rows as a Markdown table #1634
+- ADDED: MySQL option to enable the cleartext password plugin
+- ADDED: Automatic license key refresh
+- FIXED: JSONL rows containing U+2028, U+2029 or U+0085 characters were split into several rows #1636
+- FIXED: Standard `*_FILE` path environment variables were treated as Docker secrets, and oversized secret files are now rejected #1626
+- FIXED: SQL Server columns with a user-defined type not visible to the login were missing
+- FIXED: Cassandra SSL options were not passed to the client
+- FIXED: Inplace select dropdown in the data grid was misplaced after scrolling
+- FIXED: Splitter overlapping modal dialogs
+
+## 7.3.6
+
+- CHANGED: macOS application is now built on macOS 15
+
+## 7.3.5
+
+- ADDED: Table editor can change the column order with drag and drop (MySQL, MariaDB, ClickHouse, Firebird)
+- ADDED: Support for `*_FILE` environment variables (Docker secrets). API startup stops if a secret file can't be read
+- ADDED: MySQL support for spatial column SRID in column definitions and schema analysis
+- CHANGED: Browser storage is kept separate for each WEB_ROOT, so several DbGate instances can share one domain
+- FIXED: MySQL changing a column (CHANGE/MODIFY COLUMN) dropped parts of the column definition and quoted expression defaults wrongly
+- FIXED: Duplicate database connection processes could close the live connection #1621
+- FIXED: AWS image built with patched OS packages and Node.js 24 (Premium)
+
+## 7.3.4
+
+- FIXED: Excel export and import failing with "cannot save file" #1610
+
+## 7.3.3
+
+- ADDED: One-click deployment links for RepoCloud, Railway, Elestio, and Sealos in the README
+- CHANGED: Refreshed light and dark themes, buttons, menus, dialogs, and notifications
+- CHANGED: Updated application dependencies and the Electron runtime, and upgraded the Alpine Docker image to Node.js 24
+- FIXED: Redis key counts and stream pagination, including handling of large stream entry IDs #1599
+- FIXED: Disabled MongoDB column filters still being applied
+- FIXED: Export downloads failing when the workspace is stored in a hidden directory
+- FIXED: Failed SSH tunnel connections leaving background processes running and causing excessive memory usage #1605
+- FIXED: Addressed multiple security issues
+
+## 7.3.2
+
+- ADDED: Built-in Redis backup and restore with Redis command and RESP output formats, key filtering, expiration handling, and multi-database support
+- ADDED: Built-in SQLite backup and restore with options for exporting data, schema, database settings, and rowids
+- ADDED: Built-in backup and restore for local libSQL database files and Cloudflare D1 databases (Premium)
+- CHANGED: Added standard permission checks and database restrictions to built-in backup and restore operations
+- FIXED: Community MCP tool calls crashing while resolving permissions
+- FIXED: Backup file names not using the database file name and the correct format-specific extension
+
+## 7.3.1
+
+- ADDED: Built-in MySQL and MariaDB backup and restore without requiring external database tools
+- ADDED: MySQL and MariaDB backup options and table selection, with a choice of built-in or external backup and restore tools (Premium)
+- ADDED: Usage analytics control through the USAGE_ANALYTICS environment variable
+- ADDED: Centralized usage analytics settings for team administrators (Team Premium)
+- ADDED: Custom role names in environment configuration using ROLE\_<key>\_NAME, supporting names containing dashes, dots, and other special characters (Team Premium)
+- CHANGED: Improved memory usage and cleanup of query results, file handles, and temporary sorting files
+- CHANGED: Replaced the fs-reverse and byline dependencies with built-in file reading utilities to eliminate their deprecation warnings
+- FIXED: Tab duplication failing when saved tab settings contain non-JSON values
+- FIXED: Addressed multiple security issues to improve application security
+
+## 7.3.0
+
+- ADDED: Cloudflare D1 support, including database discovery, SQL execution, and schema browsing (Premium)
+- ADDED: Google sign-in with optional access restrictions and role synchronization based on Google groups (Team Premium)
+- ADDED: Optional anonymous usage analytics with a consent prompt and a toggle in Settings
+- FIXED: Improved protection of database connection credentials #1495
+
+## 7.2.6
+
+- ADDED: Built-in SQL Server backup and restore without requiring external SQL Server tools (Community)
+- ADDED: Option to stop PostgreSQL and SQL Server database restore on the first error
+- ADDED: Optional diagnostic reports for backup and restore operations
+- ADDED: OAuth user role assignment (Team Premium)
+- FIXED: Invalid JSON-like strings are no longer automatically displayed as JSON in the cell viewer #1539
+
+## 7.2.5
+
+- ADDED: Server Chat for AI-assisted querying across PostgreSQL, MySQL, MariaDB, and supported SQL Server editions (Premium)
+- ADDED: ChatGPT account connection for using Codex models in the desktop application (Premium)
+- FIXED: SQLite and LibSQL bigint values now preserve their precision #1531
+- FIXED: NPM installation failure caused by a dbgate-pg-dumper version mismatch #1533
+- FIXED: Restricted export file writes to managed directories and prevented symlink-based path escapes
+- FIXED: Prevented SSRF and local file reads in remote text and JSON Lines downloads
+- FIXED: Validated plugin package names and command dispatch to prevent unsafe plugin operations
+- FIXED: Sanitized generated script comments and directives to prevent code injection
+
 ## 7.2.4
 
 - ADDED: Built-in PostgreSQL backup and restore without requiring external PostgreSQL tools (Community)

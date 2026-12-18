@@ -1,4 +1,6 @@
+import { appLocalStorage } from './appStorage';
 import resolveApi, { resolveApiHeaders } from './resolveApi';
+import { getUsageAnalyticsConsent } from './usageAnalytics';
 import { writable } from 'svelte/store';
 // import { cacheClean } from './cache';
 import getElectron from './getElectron';
@@ -8,7 +10,7 @@ import { handleAuthOnStartup, isOauthCallback, redirectToAdminLogin, redirectToL
 import { showModal } from '../modals/modalTools';
 import DatabaseLoginModal, { isDatabaseLoginVisible } from '../modals/DatabaseLoginModal.svelte';
 import _ from 'lodash';
-import uuidv1 from 'uuid/v1';
+import { v1 as uuidv1 } from 'uuid';
 import { callServerPing } from './connectionsPinger';
 import { batchDispatchCacheTriggers, dispatchCacheChange } from './cache';
 import { isAdminPage, isOneOfPage } from './pageDefs';
@@ -75,9 +77,35 @@ export function removeVolatileMapping(conid) {
   }
 }
 
+// event name -> listeners registered on the event source, so that they can be attached again
+// when the event source has to be created again
+const eventSourceListeners = new Map<string, Set<EventListener>>();
+
+function createEventSource() {
+  const source = new EventSource(`${resolveApi()}/stream?strmid=${strmid}`);
+  for (const [event, listeners] of eventSourceListeners) {
+    for (const listener of listeners) {
+      source.addEventListener(event, listener);
+    }
+  }
+  // The browser reconnects by itself after a network error, but not after an error response. The
+  // server refuses a second connection with the id of a stream it still considers connected
+  // (409), which happens when the previous connection was lost without the server noticing yet.
+  source.onerror = () => {
+    if (source.readyState == EventSource.CLOSED && eventSource === source) {
+      setTimeout(() => {
+        if (eventSource === source) {
+          eventSource = createEventSource();
+        }
+      }, 10000);
+    }
+  };
+  return source;
+}
+
 function wantEventSource() {
   if (!eventSource) {
-    eventSource = new EventSource(`${resolveApi()}/stream?strmid=${strmid}`);
+    eventSource = createEventSource();
     // eventSource.addEventListener('clean-cache', e => cacheClean(JSON.parse(e.data)));
   }
 }
@@ -100,7 +128,7 @@ async function processApiResponse(route, args, resp) {
       }
 
       const state = `dbg-dblogin:${strmid}:${resp.detail.conid}`;
-      localStorage.setItem('dbloginState', state);
+      appLocalStorage.setItem('dbloginState', state);
       if (getElectron()) {
         const dbloginApp = await apiCall('connections/dblogin-app', {
           conid: resp.detail.conid,
@@ -187,7 +215,10 @@ export async function apiCall(
       headers: {
         'Content-Type': 'application/json',
         'x-api-session-id': getApiSessionId(),
-        'x-ui-language': localStorage.getItem('selectedLanguage') || 'en',
+        // events caused by this call (query messages, script output, ...) are sent back to this
+        // tab's event stream only
+        'x-dbgate-strmid': strmid,
+        'x-ui-language': appLocalStorage.getItem('selectedLanguage') || 'en',
         ...resolveApiHeaders(),
       },
       body: JSON.stringify(args, serializeJsTypesReplacer),
@@ -258,6 +289,10 @@ export function apiOn(event: string, handler: Function) {
       apiHandlers.set(handler, handlerProxy);
     }
 
+    if (!eventSourceListeners.has(event)) {
+      eventSourceListeners.set(event, new Set());
+    }
+    eventSourceListeners.get(event).add(apiHandlers.get(handler));
     eventSource.addEventListener(event, apiHandlers.get(handler));
   }
 
@@ -274,6 +309,7 @@ export function apiOff(event: string, handler: Function) {
       electron.removeEventListener(event, apiHandlers.get(handler));
     } else {
       wantEventSource();
+      eventSourceListeners.get(event)?.delete(apiHandlers.get(handler));
       eventSource.removeEventListener(event, apiHandlers.get(handler));
     }
   }
@@ -331,7 +367,10 @@ export function refreshPublicCloudFiles(force = false) {
     return;
   }
 
-  apiCall('cloud/refresh-public-files', { isRefresh: !!sessionStorage.getItem('publicCloudFilesLoaded') });
+  apiCall('cloud/refresh-public-files', {
+    isRefresh: !!sessionStorage.getItem('publicCloudFilesLoaded'),
+    usageAnalyticsConsent: getUsageAnalyticsConsent() === true,
+  });
   sessionStorage.setItem('publicCloudFilesLoaded', 'true');
 }
 

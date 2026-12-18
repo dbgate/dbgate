@@ -25,19 +25,19 @@ jobs:
       - uses: actions/checkout@v2
         with:
           fetch-depth: 1
-      - name: Use Node.js 22.x
+      - name: Use Node.js 24.x
         uses: actions/setup-node@v1
         with:
-          node-version: 22.x
+          node-version: 24.x
       - name: Checkout dbgate/dbgate-pro
         uses: actions/checkout@v2
         with:
           repository: dbgate/dbgate-pro
           token: ${{ secrets.GH_TOKEN }}
           path: dbgate-pro
-          ref: 5879d9466ab691eb2332869dbdccf1cbeab5d9e0
+          ref: fc175b535f7ffb432d7deb20deac25e5fa7310a4
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
       - name: Merge dbgate/dbgate-pro
         shell: bash
         run: |

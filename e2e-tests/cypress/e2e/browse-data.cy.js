@@ -97,6 +97,8 @@ describe('Data browser data', () => {
     cy.testid('DataFilterControl_filtermenu_ArtistId').click();
     cy.themeshot('data-browser-filter');
     cy.testid('DataGridCore_button_clearFilters').click();
+    cy.testid('DataFilterControl_input_Title').should('have.value', '');
+    cy.testid('DataFilterControl_input_AlbumId').should('have.value', '');
     cy.contains('Rows: 347');
   });
 
@@ -257,7 +259,7 @@ describe('Data browser data', () => {
     cy.contains('Open query').click();
     cy.wait(1000);
     cy.contains('Execute').click();
-    cy.testid('TabContent_1').contains('Leonie').rightclick();
+    cy.testid('TabContent_1').contains('Leonie', { timeout: 30000 }).rightclick();
     cy.contains('Show cell data').click();
     // test JSON view
     cy.contains('Country: "Germany"');
@@ -530,6 +532,29 @@ describe('Data browser data', () => {
     cy.get('[data-row="0"][data-col="header"]').click();
     cy.contains('Autodetect - Form');
     cy.themeshot('form-cell-view');
+  });
+
+  it('Toolbar buttons without grid focus', () => {
+    cy.contains('MySql-connection').click();
+    cy.contains('MyChinook').click();
+    cy.contains('Album').click();
+    cy.contains('Rows: 347');
+    // grid was never clicked, focus stays in the tree - grid buttons are shown anyway
+    cy.testid('TableDataTab_refreshGrid').should('be.visible');
+    cy.testid('TableDataTab_insertNewRow').should('be.visible');
+    cy.testid('TableDataTab_deleteSelectedRows').should('be.visible');
+    cy.testid('TableDataTab_toggleCellDataView').should('be.visible');
+    cy.testid('TableDataTab_revertAllChanges').should('not.exist');
+    // the button acts on the grid of its own tab
+    cy.testid('TableDataTab_insertNewRow').click();
+    cy.testid('TableDataTab_revertAllChanges').should('be.visible').click();
+    cy.testid('TableDataTab_revertAllChanges').should('not.exist');
+    // form view buttons too
+    cy.testid('TableDataTab_switchToForm').should('be.visible').click();
+    cy.testid('TableDataTab_goToNext').should('be.visible');
+    cy.testid('TableDataTab_refreshForm').should('be.visible');
+    cy.testid('TableDataTab_switchToTable').should('be.visible').click();
+    cy.testid('TableDataTab_insertNewRow').should('be.visible');
   });
 
   it('Group by', () => {

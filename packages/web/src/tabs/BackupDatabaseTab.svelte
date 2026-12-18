@@ -5,12 +5,13 @@
   import { apiCall, apiOff, apiOn } from '../utility/api';
 
   import { getActiveComponent } from '../utility/createActivator';
-  import { useConnectionInfo, useDatabaseInfo } from '../utility/metadataLoaders';
+  import { useConnectionInfo, useDatabaseInfo, useSettings } from '../utility/metadataLoaders';
 
   const getCurrentEditor = () => getActiveComponent('BackupDatabaseTab');
 </script>
 
 <script lang="ts">
+  import { trackUsage } from '../utility/usageAnalytics';
   import FontIcon from '../icons/FontIcon.svelte';
   import HorizontalSplitter from '../elements/HorizontalSplitter.svelte';
   import VerticalSplitter from '../elements/VerticalSplitter.svelte';
@@ -31,7 +32,7 @@
   import _ from 'lodash';
   import { writable } from 'svelte/store';
   import FormStyledButton from '../buttons/FormStyledButton.svelte';
-  import uuidv1 from 'uuid/v1';
+  import { v1 as uuidv1 } from 'uuid';
   import { downloadFromApi } from '../utility/exportFileTools';
   import openNewTab from '../utility/openNewTab';
   import LoadingInfo from '../elements/LoadingInfo.svelte';
@@ -42,6 +43,7 @@
   import { _t } from '../translations';
   import { isProApp } from '../utility/proTools';
   import { showSnackbarError } from '../utility/snackbar';
+  import RunnerOutputFiles from '../query/RunnerOutputFiles.svelte';
 
   let busy = false;
   let isDownloading = false;
@@ -64,21 +66,27 @@
   const isPremium = isProApp();
 
   const connection = useConnectionInfo({ conid });
+  const settings = useSettings();
 
   $: driver = findEngineDriver($connection, $extensions);
 
   $: dbinfo = useDatabaseInfo({ conid, database });
+  $: diagnosticsEnabled = $settings?.['behaviour.useDiagnosticTools'] === true;
 
   const checkedObjectsStore = writable([]);
 
   $: objectList = $dbinfo?.tables ?? [];
+  // Key-value engines (Redis) have no tables to choose from; their key selection lives in the options.
+  $: showObjectList = isPremium && !driver?.databaseEngineTypes?.includes('keyvalue');
 
   $: if ($dbinfo?.tables?.length > 0) {
     checkedObjectsStore.update(x => (x?.length > 0 ? x : $dbinfo.tables));
   }
 
   function generateOutputFileName() {
-    return `${database}-${dateFormat(new Date(), 'yyyy-MM-dd-HH-mm-ss')}.sql`;
+    const databaseName = database.split(/[\\/]/).pop();
+    const extension = driver?.getBackupFileExtension?.(getBackupParams().options) ?? 'sql';
+    return `${databaseName}-${dateFormat(new Date(), 'yyyy-MM-dd-HH-mm-ss')}.${extension}`;
   }
 
   async function generateOutputFilePath(file = null) {
@@ -100,13 +108,27 @@
     return {
       conid,
       database,
-      options: isPremium ? $valuesStore : { backupTool: 'dbgate-pg-dumper' },
+      options: isPremium
+        ? $valuesStore
+        : { backupTool: driver?.nodejsBackupTool },
       selectedTables,
       skippedTables,
     };
   }
 
+  /** Backup tool used by the operation; 'native' when the driver offers no choice. */
+  function getBackupToolName() {
+    return (isPremium ? $valuesStore?.backupTool : driver?.nodejsBackupTool) || 'native';
+  }
+
   async function handleExecute() {
+    trackUsage({
+      feature: 'backup_database',
+      action: 'execute',
+      tab: 'backup_database',
+      engine: driver?.engine,
+      param: getBackupToolName(),
+    });
     busy = true;
     backupCancelled = false;
     operationStatus = 'Running';
@@ -146,11 +168,25 @@
   }
 
   async function handleCancel() {
+    trackUsage({
+      feature: 'backup_database',
+      action: 'cancel',
+      tab: 'backup_database',
+      engine: driver?.engine,
+      param: getBackupToolName(),
+    });
     await apiCall('runners/cancel', { runid: runnerId });
     backupCancelled = true;
   }
 
   async function handleGenerateCommand() {
+    trackUsage({
+      feature: 'backup_database',
+      action: 'generate_command',
+      tab: 'backup_database',
+      engine: driver?.engine,
+      param: getBackupToolName(),
+    });
     const resp = await apiCall('database-connections/native-backup-command', {
       ...getBackupParams(),
       outputFile: await generateOutputFilePath(),
@@ -196,7 +232,9 @@
 
   $: formArgs = (driver?.getNativeOperationFormArgs ? driver?.getNativeOperationFormArgs('backup') : null) ?? [];
   $: applyFormDefaults(formArgs);
-  $: backupToolFormArgs = formArgs.filter(arg => ['backupTool', 'targetPostgresVersion'].includes(arg.name));
+  $: backupToolFormArgs = formArgs.filter(
+    arg => arg.name == 'targetPostgresVersion' || (arg.name == 'backupTool' && arg.options?.length > 1)
+  );
   $: otherFormArgs = formArgs.filter(arg => !['backupTool', 'targetPostgresVersion'].includes(arg.name));
 </script>
 
@@ -204,10 +242,10 @@
   <VerticalSplitter initialValue={isPremium ? '~220px' : '200px'}>
     <svelte:fragment slot="1">
       <HorizontalSplitter
-        isSplitter={isPremium}
+        isSplitter={showObjectList}
         initialValue="65%"
         onChangeSize={(_leftSize, rightSize) => {
-          if (isPremium) objectsWidth = rightSize;
+          if (showObjectList) objectsWidth = rightSize;
         }}
       >
         <svelte:fragment slot="1">
@@ -278,31 +316,33 @@
                         : _t('common.download', { defaultMessage: 'Download' })}
                     />
                   {/if}
-                  <FormStyledButton
-                    on:click={async () => {
-                      const resp = await apiCall('files/load', { folder: 'sql', file: outputFile, format: 'text' });
+                  {#if !outputFile.endsWith('.resp')}
+                    <FormStyledButton
+                      on:click={async () => {
+                        const resp = await apiCall('files/load', { folder: 'sql', file: outputFile, format: 'text' });
 
-                      const connProps = {};
-                      let tooltip = undefined;
+                        const connProps = {};
+                        let tooltip = undefined;
 
-                      openNewTab(
-                        {
-                          title: outputFile,
-                          icon: 'img sql-file',
-                          tabComponent: 'QueryTab',
-                          props: {
-                            savedFile: outputFile,
-                            savedFolder: 'sql',
-                            savedFormat: 'text',
-                            ...connProps,
+                        openNewTab(
+                          {
+                            title: outputFile,
+                            icon: 'img sql-file',
+                            tabComponent: 'QueryTab',
+                            props: {
+                              savedFile: outputFile,
+                              savedFolder: 'sql',
+                              savedFormat: 'text',
+                              ...connProps,
+                            },
                           },
-                        },
-                        { editor: resp }
-                      );
-                    }}
-                    value={_t('backupDatabase.openInTab', { defaultMessage: 'Open in tab' })}
-                    data-testid="BackupDatabaseTab_openInTab"
-                  />
+                          { editor: resp }
+                        );
+                      }}
+                      value={_t('backupDatabase.openInTab', { defaultMessage: 'Open in tab' })}
+                      data-testid="BackupDatabaseTab_openInTab"
+                    />
+                  {/if}
                   {#if backupCancelled}
                     <div class="backup-cancelled">
                       {_t('backupDatabase.cancelled', { defaultMessage: 'Backup cancelled' })}
@@ -322,6 +362,11 @@
               </div>
               <div data-testid="BackupDatabaseTab_status">{operationStatus}</div>
             </div>
+            {#if diagnosticsEnabled && runnerId}
+              <div class="diagnostic-report-link">
+                <RunnerOutputFiles compact {runnerId} {executeNumber} />
+              </div>
+            {/if}
             {#if isPremium}
               <div class="backup-options">
                 <div class="heading">{_t('backupDatabase.backupOptions', { defaultMessage: 'Backup options' })}</div>
@@ -339,7 +384,7 @@
         </svelte:fragment>
 
         <svelte:fragment slot="2">
-          {#if isPremium}
+          {#if showObjectList}
             <div class="flexcol flex1">
               <WidgetTitle>{_t('backupDatabase.chooseTables', { defaultMessage: 'Choose tables' })}</WidgetTitle>
               <SearchBoxWrapper filter={objectsFilter}>
@@ -392,7 +437,7 @@
         >{_t('common.run', { defaultMessage: 'Run' })}</ToolStripButton
       >
     {/if}
-    {#if isPremium && $valuesStore.backupTool != 'dbgate-pg-dumper'}
+    {#if isPremium && (!driver?.nodejsBackupTool || $valuesStore.backupTool != driver.nodejsBackupTool)}
       <ToolStripButton icon="img shell" on:click={handleGenerateCommand} data-testid="BackupDatabaseTab_generateCommand"
         >{_t('backupDatabase.copyCommandLine', { defaultMessage: 'Copy command line' })}</ToolStripButton
       >
@@ -465,5 +510,9 @@
   .backup-cancelled {
     margin-top: 8px;
     color: var(--theme-generic-font-grayed);
+  }
+
+  .diagnostic-report-link {
+    margin: 0 20px 10px;
   }
 </style>

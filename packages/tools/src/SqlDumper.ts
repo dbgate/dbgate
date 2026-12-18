@@ -27,7 +27,8 @@ import _isArray from 'lodash/isArray';
 import _isPlainObject from 'lodash/isPlainObject';
 import _keys from 'lodash/keys';
 import _cloneDeep from 'lodash/cloneDeep';
-import uuidv1 from 'uuid/v1';
+import { v1 as uuidv1 } from 'uuid';
+import { escapeSqlString } from './stringTools';
 
 export class SqlDumper implements AlterProcessor {
   s = '';
@@ -52,16 +53,7 @@ export class SqlDumper implements AlterProcessor {
     this.s += text;
   }
   escapeString(value) {
-    const esc = this.dialect.stringEscapeChar;
-    let res = '';
-    for (let i = 0; i < value.length; i++) {
-      const c = value[i];
-      if (c == esc || c == "'") {
-        res += esc;
-      }
-      res += c;
-    }
-    return res;
+    return escapeSqlString(value, this.dialect.stringEscapeChar);
   }
   putStringValue(value) {
     this.putRaw("'");
@@ -624,6 +616,8 @@ export class SqlDumper implements AlterProcessor {
   renameColumn(column: ColumnInfo, newName: string) {}
 
   changeColumn(oldcol: ColumnInfo, newcol: ColumnInfo, constraints: ConstraintInfo[]) {}
+
+  changeColumnPosition(column: ColumnInfo, afterColumnName: string | null, position: number) {}
 
   dropTable(obj: TableInfo, { testIfExists = false } = {}) {
     this.putCmd('^drop ^table %f', obj);

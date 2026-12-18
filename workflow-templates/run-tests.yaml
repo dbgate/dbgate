@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Use Node.js 22.x
+      - name: Use Node.js 24.x
         uses: actions/setup-node@v1
         with:
-          node-version: 22.x
+          node-version: 24.x
 
       - uses: actions/checkout@v3
         with:
@@ -154,7 +154,12 @@ jobs:
           - '3050:3050'
 
       mongodb:
-        image: mongo:4.0.12
+        image: mongo:4.4.29
+        options: >-
+          --health-cmd "mongo --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
         ports:
           - '27017:27017'
         volumes:

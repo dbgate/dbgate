@@ -4,7 +4,7 @@ const bodyParser = require('body-parser');
 const fileUpload = require('express-fileupload');
 const http = require('http');
 const cors = require('cors');
-const getPort = require('get-port');
+const getPort = require('get-port').default;
 const path = require('path');
 const fs = require('fs/promises');
 
@@ -27,12 +27,15 @@ const auth = require('./controllers/auth');
 const uploads = require('./controllers/uploads');
 const plugins = require('./controllers/plugins');
 const files = require('./controllers/files');
+const { hasPermission, loadPermissionsFromRequest } = require('./utility/hasPermission');
+const { checkSecureFilePathsWithoutDirectory } = require('./utility/security');
 const scheduler = require('./controllers/scheduler');
 const queryHistory = require('./controllers/queryHistory');
 const cloud = require('./controllers/cloud');
 const teamFiles = require('./controllers/teamFiles');
 const mcpAdmin = require('./controllers/mcpAdmin');
 const codex = require('./controllers/codex');
+const usageAnalytics = require('./controllers/usageAnalytics');
 const mcp = require('./mcp');
 
 const onFinished = require('on-finished');
@@ -44,6 +47,7 @@ const getExpressPath = require('./utility/getExpressPath');
 const _ = require('lodash');
 const { getLogger } = require('dbgate-tools');
 const { getDefaultAuthProvider } = require('./auth/authProvider');
+const { isBasicAuthActive } = require('./auth/authCommon');
 const startCloudUpgradeTimer = require('./utility/cloudUpgrade');
 const { isProApp } = require('./utility/checkLicense');
 const { getHealthStatus, getHealthStatusSprinx } = require('./utility/healthStatus');
@@ -52,12 +56,21 @@ const { startCloudFiles } = require('./utility/cloudIntf');
 const logger = getLogger('main');
 
 function registerExpressStatic(app, publicDir) {
-  app.get([getExpressPath('/'), getExpressPath('/*.html')], async (req, res, next) => {
+  app.get([getExpressPath('/'), getExpressPath('/*file.html')], async (req, res, next) => {
     try {
-      const relPath = req.path === getExpressPath('/') ? '/index.html' : req.path;
+      // '' or eg. '/dbgate'
+      const webRoot = getExpressPath('/').replace(/\/$/, '');
+      const relPath = req.path === getExpressPath('/') ? '/index.html' : req.path.substring(webRoot.length);
       const filePath = path.join(publicDir, relPath);
+      if (!filePath.startsWith(path.join(publicDir, '/'))) return next();
 
       let html = await fs.readFile(filePath, 'utf8');
+
+      // the frontend prefixes browser storage keys with WEB_ROOT, so that more instances can share one origin
+      html = html.replace(
+        /<!--WEB_ROOT_SCRIPT-->/g,
+        webRoot ? `<script>window.dbgate_webRoot = ${JSON.stringify(webRoot).replace(/</g, '\\u003c')};</script>` : ''
+      );
 
       if (process.env.DBGATE_GTM_ID) {
         html = html.replace(
@@ -98,10 +111,18 @@ function start() {
 
   const app = express();
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  // keep Express 4 behaviour - parse nested query strings (Express 5 defaults to 'simple')
+  app.set('query parser', 'extended');
 
   const server = http.createServer(app);
 
-  if (process.env.BASIC_AUTH && !process.env.STORAGE_DATABASE) {
+  if (process.env.BASIC_AUTH && process.env.STORAGE_DATABASE) {
+    logger.error(
+      'DBGM-00000 BASIC_AUTH cannot be used together with STORAGE_DATABASE, basic authentication is not enabled'
+    );
+  }
+
+  if (isBasicAuthActive()) {
     async function authorizer(username, password, cb) {
       try {
         const resp = await getDefaultAuthProvider().login(username, password);
@@ -150,6 +171,16 @@ function start() {
 
   app.get(getExpressPath('/stream'), async function (req, res) {
     const strmid = req.query.strmid;
+    // ids starting with "__" are reserved for events that must reach no browser tab (socket.js)
+    if (typeof strmid != 'string' || strmid.length == 0 || strmid.length > 100 || strmid.startsWith('__')) {
+      res.status(400).end();
+      return;
+    }
+    // a second connection would take over the stream of the browser tab using this id
+    if (socket.hasLiveSseResponse(strmid)) {
+      res.status(409).end();
+      return;
+    }
     res.set({
       'Cache-Control': 'no-cache',
       'Content-Type': 'text/event-stream',
@@ -162,7 +193,7 @@ function start() {
     res.write('retry: 10000\n\n');
     socket.addSseResponse(res, strmid);
     onFinished(req, () => {
-      socket.removeSseResponse(strmid);
+      socket.removeSseResponse(strmid, res);
     });
   });
 
@@ -206,6 +237,31 @@ function start() {
   // }
 
   app.use(getExpressPath('/runners/data'), express.static(rundir()));
+  // saved files (e.g. a backup download); the same read permission as files/load
+  app.use(getExpressPath('/files/data'), async (req, res, next) => {
+    try {
+      // only <folder>/<file> - express.static normalizes the path, so with '..', '.' or '\' in it
+      // a different file than the checked one would be served
+      const parts = decodeURIComponent(req.path).split('/').filter(Boolean);
+      const [folder, file] = parts;
+      const isSafePart = x => x != '.' && checkSecureFilePathsWithoutDirectory(x);
+      if (parts.length != 2 || !isSafePart(folder) || !isSafePart(file)) {
+        res.status(403).end();
+        return;
+      }
+      const loadedPermissions = await loadPermissionsFromRequest(req);
+      if (
+        !hasPermission(`files/${folder}/read`, loadedPermissions) ||
+        (await files.isDiskFileDenied(folder, file, req, loadedPermissions))
+      ) {
+        res.status(403).end();
+        return;
+      }
+      next();
+    } catch (err) {
+      res.status(400).end();
+    }
+  });
   app.use(getExpressPath('/files/data'), express.static(filesdir()));
 
   if (platformInfo.isDocker) {
@@ -287,6 +343,7 @@ function useAllControllers(app, electron) {
   useController(app, electron, '/rest-connections', restConnections);
   useController(app, electron, '/mcp-admin', mcpAdmin);
   useController(app, electron, '/codex', codex);
+  useController(app, electron, '/usage-analytics', usageAnalytics);
 }
 
 function setElectronSender(electronSender) {

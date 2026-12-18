@@ -36,6 +36,9 @@
 
   export let resultCount;
   export let onSetFrontMatterField;
+  /** chart is displayed over the whole query tab (editor hidden) */
+  export let chartFullView = false;
+  export let onSetChartFullView: (value: boolean) => void = null;
   export let onGetFrontMatter;
 
   onMount(() => {
@@ -139,10 +142,16 @@
       label: _t('resultTabs.chartNumber', { defaultMessage: 'Chart {number}', values: { number: info.resultIndex + 1 } }),
       isChart: true,
       resultIndex: info.resultIndex,
+      actionIcon: onSetChartFullView ? 'icon arrow-expand' : null,
+      actionTitle: _t('chart.fullView', { defaultMessage: 'Display chart over the whole tab' }),
+      actionTestId: `ResultTabs_chartFullView_${info.resultIndex}`,
+      onAction: () => showChartFullView(info.resultIndex),
       component: JslChart,
       props: {
         jslid: info.jslid,
         initialCharts: info.charts,
+        isFullView: chartFullView,
+        onSetFullView: onSetChartFullView,
         onCloseChart: () => {
           charts = charts.filter(x => x.resultIndex !== info.resultIndex);
           onSetFrontMatterField?.(`chart-${info.resultIndex + 1}`, undefined);
@@ -285,25 +294,50 @@
     }
   }
 
-  export function openCurrentChart() {
+  // full chart view makes sense only when a chart is displayed
+  $: if (chartFullView && domTabs && !allTabs[domTabs.getValue()]?.isChart) onSetChartFullView?.(false);
+
+  function showChartFullView(resultIndex) {
+    const chartTabIndex = _.findIndex(allTabs, x => x.isChart && x.resultIndex === resultIndex);
+    if (chartTabIndex < 0) return;
+    domTabs.setValue(chartTabIndex);
+    onSetFrontMatterField?.('selected-chart', resultIndex + 1);
+    onSetChartFullView?.(true);
+  }
+
+  /** switches from chart to the result grid of the same result */
+  export function showResultOfCurrentChart() {
+    const currentTab = allTabs[domTabs?.getValue?.()];
+    if (!currentTab?.isChart) return;
+    const resultTabIndex = _.findIndex(allTabs, x => x.isResult && x.resultIndex === currentTab.resultIndex);
+    const anyResultTabIndex = _.findIndex(allTabs, x => x.isResult);
+    const targetIndex = resultTabIndex >= 0 ? resultTabIndex : anyResultTabIndex;
+    if (targetIndex < 0) return;
+    domTabs.setValue(targetIndex);
+    // setValue doesn't call onUserChange - the chart must not be selected again after next query execution
+    onSetFrontMatterField?.('selected-chart', undefined);
+  }
+
+  /** opens chart of the current result, returns true when a chart is displayed */
+  export async function openCurrentChart() {
     const currentIndex = domTabs.getValue();
-    // console.log('Current index:', currentIndex);
     const currentTab = allTabs[currentIndex];
-    // console.log('Current tab:', currentTab);
     if (currentTab?.isChart) {
-      return;
+      return true;
     }
     const resultIndex = currentTab?.resultIndex;
-    // console.log('Result index:', resultIndex);
     if (resultIndex != null) {
-      handleOpenChart(resultIndex);
+      await handleOpenChart(resultIndex);
+      return true;
     }
+    return false;
   }
 </script>
 
 <TabControl
   bind:this={domTabs}
   tabs={allTabs}
+  hideHeader={chartFullView}
   menu={resultInfos.length > 0 && [
     oneTab
       ? { text: _t('resultTabs.everyResultInSingleTab', { defaultMessage: 'Every result in single tab' }), onClick: () => setOneTabValue(false) }

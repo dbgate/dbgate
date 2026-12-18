@@ -3,13 +3,13 @@
   "version": "7.0.0-alpha.1",
   "private": true,
   "author": "Jan Prochazka <jenasoft.database@gmail.com>",
-  "description": "Opensource database administration tool",
+  "description": "DbGate - Database administration tool",
   "dependencies": {
-    "electron-log": "^4.4.1",
-    "electron-updater": "^6.3.4",
-    "jsonwebtoken": "^9.0.2",
+    "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.9",
+    "jsonwebtoken": "^9.0.3",
     "lodash.clonedeepwith": "^4.5.0",
-    "patch-package": "^6.4.7"
+    "patch-package": "^8.0.1"
   },
   "repository": {
     "type": "git",
@@ -41,7 +41,8 @@
           "arm64"
         ]
       },
-      "notarize": true
+      "notarize": true,
+      "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/**"
     },
     "linux": {
       "target": [
@@ -121,14 +122,18 @@
     "build": "cd ../packages/api && yarn build && cd ../web && yarn build && cd ../../app && yarn dist",
     "build:local": "cd ../packages/api && yarn build && cd ../web && yarn build && cd ../../app && yarn predist",
     "postinstall": "yarn rebuild && patch-package",
+    "prerebuild": "node -e \"require('fs').rmSync('node_modules/cpu-features', { recursive: true, force: true })\"",
     "rebuild": "electron-builder install-app-deps",
     "predist": "copyfiles ../packages/api/dist/* packages && copyfiles \"../packages/web/public/*\" packages && copyfiles \"../packages/web/public/**/*\" packages && copyfiles --up 3 \"../plugins/dist/**/*\" packages/plugins"
   },
   "main": "src/electron.js",
   "devDependencies": {
-    "copyfiles": "^2.2.0",
-    "cross-env": "^6.0.3",
-    "electron": "38.6.0",
-    "electron-builder": "25.1.8"
+    "copyfiles": "^2.4.1",
+    "cross-env": "^10.1.0",
+    "electron": "44.7.2",
+    "electron-builder": "26.15.3"
+  },
+  "resolutions": {
+    "system-ca": "3.0.0"
   }
 }

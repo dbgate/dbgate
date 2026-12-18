@@ -37,6 +37,7 @@
     toolbar: true,
     isRelatedToTab: true,
     icon: 'icon save',
+    usageAnalytics: false,
     testEnabled: () => getCurrentEditor()?.canSave(),
     onClick: () => getCurrentEditor().save(),
   });
@@ -127,6 +128,11 @@
   import ToolStripButton from '../buttons/ToolStripButton.svelte';
   import { getNumberIcon } from '../icons/FontIcon.svelte';
   import { _t } from '../translations';
+  import { isProApp } from '../utility/proTools';
+  import hasPermission from '../utility/hasPermission';
+  import openTableChart from '../charts/openTableChart';
+  import { getActiveGridFilters, getActiveMultiColumnFilter, supportsTableCharts } from '../charts/tableChartTools';
+  import { trackUsage } from '../utility/usageAnalytics';
 
   export let tabid;
   export let conid;
@@ -171,8 +177,19 @@
   }
 
   async function handleConfirmSql(sql) {
+    const started = Date.now();
+    const changedCount = changeSetChangedCount($changeSetStore?.value);
     const resp = await apiCall('database-connections/run-script', { conid, database, sql, useTransaction: true });
     const { errorMessage } = resp || {};
+    trackUsage({
+      feature: 'data_grid',
+      action: 'save_changes',
+      tab: 'table_data',
+      engine: $connection?.engine,
+      result: errorMessage ? 'error' : 'success',
+      durationMs: Date.now() - started,
+      value: changedCount,
+    });
     if (errorMessage) {
       showModal(ErrorMessageModal, {
         title: _t('tableData.errorWhenSaving', { defaultMessage: 'Error when saving' }),
@@ -190,12 +207,23 @@
     const tablePermissionRole = (await getTableInfo({ conid, database, schemaName, pureName }))?.tablePermissionRole;
 
     if (tablePermissionRole == 'create_update_delete' || tablePermissionRole == 'update_only') {
+      const started = Date.now();
+      const changedCount = changeSetChangedCount($changeSetStore?.value);
       const resp = await apiCall('database-connections/save-table-data', {
         conid,
         database,
         changeSet: $changeSetStore?.value,
       });
       const { errorMessage } = resp || {};
+      trackUsage({
+        feature: 'data_grid',
+        action: 'save_changes',
+        tab: 'table_data',
+        engine: $connection?.engine,
+        result: errorMessage ? 'error' : 'success',
+        durationMs: Date.now() - started,
+        value: changedCount,
+      });
       if (errorMessage) {
         showModal(ErrorMessageModal, {
           title: _t('tableData.errorWhenSaving', { defaultMessage: 'Error when saving' }),
@@ -421,6 +449,24 @@
     <ToolStripCommandButton command="dataGrid.switchToTable" hideDisabled data-testid="TableDataTab_switchToTable" />
     <ToolStripExportButton {quickExportHandlerRef} />
     <ToolStripCommandButton command="dataGrid.fetchAll" hideDisabled data-testid="TableDataTab_fetchAll" />
+    {#if isProApp() && hasPermission('dbops/charts') && supportsTableCharts(findEngineDriver($connection, $extensions))}
+      <ToolStripButton
+        icon="icon chart"
+        title={_t('tableData.openChartTitle', { defaultMessage: 'Chart from filtered data, aggregated in the database' })}
+        on:click={() =>
+          openTableChart({
+            conid,
+            database,
+            schemaName,
+            pureName,
+            objectTypeField: 'tables',
+            filters: getActiveGridFilters($config),
+            ignoredMultiColumnFilter: getActiveMultiColumnFilter($config),
+            expandedColumns: $config.expandedColumns ?? [],
+          })}
+        data-testid="TableDataTab_openChart">{_t('datagrid.openChart', { defaultMessage: 'Open chart' })}</ToolStripButton
+      >
+    {/if}
 
     <ToolStripButton
       icon={$collapsedLeftColumnStore ? 'icon columns-outline' : 'icon columns'}

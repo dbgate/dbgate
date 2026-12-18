@@ -35,7 +35,7 @@ const dialect = {
   maxIdentifierLength: 31,
 
   quoteIdentifier(s) {
-    return `"${s}"`;
+    return `"${String(s).replace(/"/g, '""')}"`;
   },
 
   dbFileExtension: '.fdb',
@@ -44,6 +44,7 @@ const dialect = {
   createColumn: true,
   dropColumn: true,
   changeColumn: true,
+  changeColumnPosition: true,
   createIndex: true,
   dropIndex: true,
   createForeignKey: true,

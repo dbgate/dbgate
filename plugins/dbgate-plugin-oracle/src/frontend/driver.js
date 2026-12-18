@@ -7,6 +7,7 @@ const spatialTypes = ['GEOGRAPHY'];
 
 /** @type {import('dbgate-types').SqlDialect} */
 const dialect = {
+  supportsTableCharts: true,
   rangeSelect: true,
   limitSelect: false,
   offsetFetchRangeSyntax: true,
@@ -19,7 +20,7 @@ const dialect = {
   enableConstraintsPerTable: true,
   dropColumnDependencies: ['dependencies'],
   quoteIdentifier(s) {
-    return '"' + s + '"';
+    return '"' + String(s).replace(/"/g, '""') + '"';
   },
   userDatabaseNamePrefix: 'C##',
   upperCaseAllDbObjectNames: true,

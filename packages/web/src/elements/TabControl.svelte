@@ -2,6 +2,7 @@
   import _ from 'lodash';
   import DropDownButton from '../buttons/DropDownButton.svelte';
   import { _tval } from '../translations';
+  import FontIcon from '../icons/FontIcon.svelte';
 
   interface TabDef {
     label: string;
@@ -10,6 +11,11 @@
     props?: any;
     testid?: string;
     identifier?: string;
+    // small icon button inside the tab header (eg. maximize chart)
+    actionIcon?: string;
+    actionTitle?: string;
+    actionTestId?: string;
+    onAction?: () => void;
   }
 
   export let tabs: TabDef[];
@@ -25,6 +31,7 @@
   export let contentTestId = undefined;
   export let inlineTabs = false;
   export let onUserChange = null;
+  export let hideHeader = false;
 
   export function setValue(index) {
     value = index;
@@ -35,29 +42,47 @@
 </script>
 
 <div class="main" class:maxHeight100 class:flex1>
-  <div class="tabs" class:inlineTabs>
-    {#each _.compact(tabs) as tab, index}
-      <div
-        class="tab-item"
-        class:selected={value == (tab.identifier ?? index)}
-        on:click={() => {
-          value = tab.identifier ?? index;
-          onUserChange?.(tab.identifier ?? index);
-        }}
-        data-testid={tab.testid}
-      >
-        <span class="ml-2 noselect">
-          {_tval(tab.label)}
-        </span>
+  {#if !hideHeader}
+    <div class="tabs" class:inlineTabs>
+      {#each _.compact(tabs) as tab, index}
+        <div
+          class="tab-item"
+          class:selected={value == (tab.identifier ?? index)}
+          on:click={() => {
+            value = tab.identifier ?? index;
+            onUserChange?.(tab.identifier ?? index);
+          }}
+          data-testid={tab.testid}
+        >
+          <span class="ml-2 noselect">
+            {_tval(tab.label)}
+          </span>
+          {#if tab.actionIcon && tab.onAction}
+            <span
+              class="tab-action"
+              role="button"
+              tabindex="0"
+              title={tab.actionTitle}
+              aria-label={tab.actionTitle}
+              on:click|stopPropagation={() => tab.onAction()}
+              on:keydown|stopPropagation={e => {
+                if (e.key == 'Enter' || e.key == ' ') tab.onAction();
+              }}
+              data-testid={tab.actionTestId}
+            >
+              <FontIcon icon={tab.actionIcon} />
+            </span>
+          {/if}
+        </div>
+      {/each}
+      {#if menu}
+        <DropDownButton {menu} />
+      {/if}
+      <div class="tab-actions">
+        <slot name="tab-actions" />
       </div>
-    {/each}
-    {#if menu}
-      <DropDownButton {menu} />
-    {/if}
-    <div class="tab-actions">
-      <slot name="tab-actions" />
     </div>
-  </div>
+  {/if}
 
   <div
     class="content-container"
@@ -149,6 +174,17 @@
     display: flex;
     align-items: center;
     cursor: pointer;
+  }
+
+  .tab-action {
+    margin-left: 6px;
+    padding: 0 3px;
+    border-radius: 4px;
+    color: var(--theme-generic-font-grayed);
+  }
+  .tab-action:hover {
+    color: var(--theme-generic-font);
+    background: var(--theme-table-hover-background);
   }
 
   .tabs:not(.inlineTabs) .tab-item {

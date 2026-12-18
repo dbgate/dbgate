@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appLocalStorage } from './appStorage';
   import { onMount } from 'svelte';
   import { openFavorite } from '../appobj/FavoriteFileAppObject.svelte';
   import runCommand from '../commands/runCommand';
@@ -9,6 +10,8 @@
   import { getConfig, getConnectionList, useFavorites } from './metadataLoaders';
   import openNewTab from './openNewTab';
   import { showSnackbarInfo } from './snackbar';
+  import { trackFavorite } from './favoriteUsage';
+  import { trackUsage } from './usageAnalytics';
 
   $: favorites = useFavorites();
   let opened = false;
@@ -24,6 +27,16 @@
     if (opened) return;
 
     opened = true;
+    // stored tabs must be loaded, otherwise startup tabs would be opened and then replaced by them
+    await openedTabs.loaded;
+
+    trackUsage({ feature: 'favorites', action: 'count', param: 'all', value: list.length });
+    trackUsage({
+      feature: 'favorites',
+      action: 'count',
+      param: 'open_on_startup',
+      value: list.filter(x => x.openOnStartup).length,
+    });
 
     const { hash } = document.location;
     const openFavoriteName = hash && hash.startsWith('#favorite=') ? hash.substring('#favorite='.length) : null;
@@ -32,20 +45,21 @@
     if (openFavoriteName) {
       const open = list.find(x => x.urlPath == openFavoriteName);
       if (open) {
-        openFavorite(open);
+        openFavorite(open, 'url_path');
         window.history.replaceState(null, null, ' ');
       }
     } else if (openTabdata) {
       try {
         const json = JSON.parse(decodeURIComponent(openTabdata));
-        openFavorite(json);
+        openFavorite(json, 'share_link');
         window.history.replaceState(null, null, ' ');
       } catch (err) {
+        trackFavorite('open', null, { param: 'share_link', result: 'error' });
         showModal(ErrorMessageModal, { message: err.message });
       }
     } else if (!$openedTabs.find(x => x.closedTime == null)) {
       for (const favorite of list.filter(x => x.openOnStartup)) {
-        openFavorite(favorite);
+        openFavorite(favorite, 'startup');
       }
     }
 
@@ -62,11 +76,11 @@
     }
 
     const config = await getConfig();
-    const appVersion = localStorage.getItem('appVersion');
+    const appVersion = appLocalStorage.getItem('appVersion');
     if (appVersion && appVersion != config.version) {
       runCommand('tabs.changelog');
       showSnackbarInfo(`DbGate upgraded from version ${appVersion} to version ${config.version}`);
     }
-    localStorage.setItem('appVersion', config.version);
+    appLocalStorage.setItem('appVersion', config.version);
   }
 </script>

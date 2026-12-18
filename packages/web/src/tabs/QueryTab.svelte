@@ -60,6 +60,7 @@
     fileExtension: 'sql',
 
     execute: true,
+    executeUsageAnalytics: false,
     toggleComment: true,
     findReplace: true,
     executeAdditionalCondition: () => getCurrentEditor()?.hasConnection() && hasPermission('dbops/query'),
@@ -68,6 +69,7 @@
   });
   registerCommand({
     id: 'query.executeCurrent',
+    usageAnalytics: false,
     category: __t('command.query', { defaultMessage: 'Query' }),
     name: __t('command.query.executeCurrent', { defaultMessage: 'Execute current' }),
     keyText: 'CtrlOrCommand+Shift+Enter',
@@ -136,6 +138,8 @@
 </script>
 
 <script lang="ts">
+  import { appLocalStorage } from '../utility/appStorage';
+  import { trackUsage } from '../utility/usageAnalytics';
   import { getContext, onDestroy, onMount, setContext, tick } from 'svelte';
   import sqlFormatter from 'sql-formatter';
   import { writable, get } from 'svelte/store';
@@ -172,7 +176,7 @@
   import QueryParametersModal from '../modals/QueryParametersModal.svelte';
   import ConfirmSqlModal from '../modals/ConfirmSqlModal.svelte';
   import HorizontalSplitter from '../elements/HorizontalSplitter.svelte';
-  import uuidv1 from 'uuid/v1';
+  import { v1 as uuidv1 } from 'uuid';
   import ToolStripButton from '../buttons/ToolStripButton.svelte';
   import { getIntSettingsValue, isAiDisabled } from '../settings/settingsTools';
   import RowsLimitModal from '../modals/RowsLimitModal.svelte';
@@ -245,7 +249,7 @@
 
   const queryRowsLimitLocalStorageKey = `tabdata_limitRows_${tabid}`;
   function getInitialRowsLimit() {
-    const storageValue = localStorage.getItem(queryRowsLimitLocalStorageKey);
+    const storageValue = appLocalStorage.getItem(queryRowsLimitLocalStorageKey);
     if (storageValue == 'nolimit') {
       return null;
     }
@@ -259,9 +263,24 @@
   const dbinfo = useDatabaseInfo({ conid, database });
 
   let queryRowsLimit = getInitialRowsLimit();
-  $: localStorage.setItem(queryRowsLimitLocalStorageKey, queryRowsLimit ? queryRowsLimit.toString() : 'nolimit');
+  $: appLocalStorage.setItem(queryRowsLimitLocalStorageKey, queryRowsLimit ? queryRowsLimit.toString() : 'nolimit');
 
-  let isAiAssistantVisible = isProApp() && localStorage.getItem(`tabdata_isAiAssistantVisible_${tabid}`) == 'true';
+  let isAiAssistantVisible = isProApp() && appLocalStorage.getItem(`tabdata_isAiAssistantVisible_${tabid}`) == 'true';
+
+  // chart opened from the query is always displayed below the query; user can display it over the whole tab (full view)
+  let chartFullView = false;
+
+  // full view displays the chart from result tabs - when result tabs are hidden, the query editor must be visible
+  $: if (!visibleResultTabs && chartFullView) chartFullView = false;
+
+  function setChartFullView(value: boolean) {
+    chartFullView = value;
+  }
+
+  async function openChart() {
+    await domResultTabs?.openCurrentChart();
+  }
+
   let domAiAssistant;
 
   $: if ($settingsValue?.['storage.disableAiFeatures']) {
@@ -394,7 +413,8 @@
     };
   }
 
-  async function executeCore(sql, startLine = 0) {
+  /** source says what was executed: all, selection, current, fragment or auto. */
+  async function executeCore(sql, startLine = 0, source = 'all') {
     if (busy) return;
 
     const parameters = extractQueryParameters(sql, getParameterSplitterOptions());
@@ -402,29 +422,30 @@
     if (parameters.length > 0) {
       const defaultValues = {
         ...parameters.reduce((acc, x) => ({ ...acc, [x]: '' }), {}),
-        ...safeJsonParse(localStorage.getItem(`tabdata_queryParams_${tabid}`)),
+        ...safeJsonParse(appLocalStorage.getItem(`tabdata_queryParams_${tabid}`)),
       };
 
       showModal(QueryParametersModal, {
         parameterNames: parameters,
         parameterValues: defaultValues,
         onExecute: values => {
-          localStorage.setItem(`tabdata_queryParams_${tabid}`, JSON.stringify(values));
+          appLocalStorage.setItem(`tabdata_queryParams_${tabid}`, JSON.stringify(values));
           const newSql = replaceQueryParameters(sql, values, getParameterSplitterOptions());
-          executeCoreWithParams(newSql, startLine);
+          executeCoreWithParams(newSql, startLine, source);
         },
       });
     } else {
-      executeCoreWithParams(sql, startLine);
+      executeCoreWithParams(sql, startLine, source);
     }
   }
 
-  async function executeCoreWithParams(sql, startLine = 0) {
+  async function executeCoreWithParams(sql, startLine = 0, source = 'all') {
     if (!sql || !sql.trim()) {
       showSnackbarError('Skipped executing empty query');
       return;
     }
 
+    trackUsage({ feature: 'query', action: 'execute', tab: 'query', engine: driver?.engine, param: source });
     executeStartLine = startLine;
     executeNumber++;
     visibleResultTabs = true;
@@ -499,13 +520,13 @@
 
   export async function executeCurrent() {
     const cmd = domEditor.getCurrentCommandText();
-    await executeCore(cmd.text, cmd.line);
+    await executeCore(cmd.text, cmd.line, 'current');
   }
 
   export async function execute() {
     const selectedText = domEditor.getEditor().getSelectedText();
     const startLine = domEditor.getEditor().getSelectionRange().start.row;
-    await executeCore(selectedText || $editorValue, selectedText ? startLine : 0);
+    await executeCore(selectedText || $editorValue, selectedText ? startLine : 0, selectedText ? 'selection' : 'all');
   }
 
   export async function kill() {
@@ -650,7 +671,7 @@
     onInitialData: value => {
       const frontMatter = getSqlFrontMatter(value, yaml);
       if (frontMatter?.autoExecute && hasConnection() && !isBusy()) {
-        executeCore(value, 0);
+        executeCore(value, 0, 'auto');
       }
       if (frontMatter?.splitterInitialValue) {
         splitterInitialValue = frontMatter.splitterInitialValue;
@@ -750,17 +771,22 @@
 
   let isInitialized = false;
   let queryParameterStyle =
-    localStorage.getItem(`tabdata_queryParamStyle_${tabid}`) ??
+    appLocalStorage.getItem(`tabdata_queryParamStyle_${tabid}`) ??
     initialArgs?.queryParameterStyle ??
     (initialArgs?.scriptTemplate == 'CALL OBJECT' ? ':' : '');
 
-  $: localStorage.setItem(`tabdata_isAiAssistantVisible_${tabid}`, isAiAssistantVisible ? 'true' : 'false');
+  $: appLocalStorage.setItem(`tabdata_isAiAssistantVisible_${tabid}`, isAiAssistantVisible ? 'true' : 'false');
 </script>
 
-<ToolStripContainer bind:this={domToolStrip} hideToolStrip={hideEditor}>
-  <HorizontalSplitter isSplitter={isAiAssistantVisible} initialSizeRight={300}>
+<ToolStripContainer bind:this={domToolStrip} hideToolStrip={hideEditor || chartFullView}>
+  <HorizontalSplitter isSplitter={isAiAssistantVisible && !chartFullView} initialSizeRight={300}>
     <svelte:fragment slot="1">
-      <VerticalSplitter isSplitter={visibleResultTabs} initialValue={splitterInitialValue} hideFirst={hideEditor}>
+      <VerticalSplitter
+        isSplitter={visibleResultTabs}
+        initialValue={splitterInitialValue}
+        hideFirst={hideEditor}
+        hideFirstKeepMounted={chartFullView}
+      >
         <svelte:fragment slot="1">
           {#if driver?.databaseEngineTypes?.includes('sql')}
             <SqlEditor
@@ -789,7 +815,7 @@
                 }, 100);
               }}
               bind:this={domEditor}
-              onExecuteFragment={(sql, startLine) => executeCore(sql, startLine)}
+              onExecuteFragment={(sql, startLine) => executeCore(sql, startLine, 'fragment')}
               {errorMessages}
             />
           {:else}
@@ -832,6 +858,8 @@
             onSaveQueryResult={saveQueryResult}
             onSetFrontMatterField={handleSetFrontMatterField}
             onGetFrontMatter={() => getSqlFrontMatter($editorValue, yaml)}
+            {chartFullView}
+            onSetChartFullView={hideEditor ? null : setChartFullView}
           >
             <svelte:fragment slot="0">
               <SocketMessageView
@@ -896,146 +924,147 @@
     </svelte:fragment>
   </HorizontalSplitter>
   <svelte:fragment slot="toolstrip">
-    <ToolStripCommandSplitButton
-      commands={['query.execute', 'query.executeCurrent']}
-      data-testid="QueryTab_executeButton"
-    />
-    <ToolStripCommandButton command="query.kill" data-testid="QueryTab_killButton" />
-    <ToolStripSaveButton idPrefix="query" />
-    <ToolStripCommandButton command="query.formatCode" />
-    {#if !driver?.singleConnectionOnly}
-      <ToolStripButton
-        icon="icon limit"
-        on:click={() =>
-          showModal(RowsLimitModal, {
-            value: queryRowsLimit,
-            onConfirm: value => {
-              queryRowsLimit = value;
-            },
-          })}
-      >
-        {queryRowsLimit
-          ? _t('query.limitRows', { defaultMessage: 'Limit {queryRowsLimit} rows', values: { queryRowsLimit } })
-          : _t('query.unlimitedRows', { defaultMessage: 'Unlimited rows' })}</ToolStripButton
-      >
-    {/if}
-    {#if resultCount == 1}
-      <ToolStripExportButton
-        command="jslTableGrid.export"
-        {quickExportHandlerRef}
-        label={_t('export.result', { defaultMessage: 'Export result' })}
+    <!-- toolstrip is hidden in chart full view; chart has its own "Collapse" button -->
+    {#if !chartFullView}
+      <ToolStripCommandSplitButton
+        commands={['query.execute', 'query.executeCurrent']}
+        data-testid="QueryTab_executeButton"
       />
-    {/if}
-    <ToolStripDropDownButton
-      menu={() =>
-        QUERY_PARAMETER_STYLES.map(param => ({
-          label: param.text,
-          onClick: () => {
-            queryParameterStyle = param.value;
-            localStorage.setItem(`tabdata_queryParamStyle_${tabid}`, queryParameterStyle);
-          },
-        }))}
-      label={QUERY_PARAMETER_STYLES.find(x => x.value == queryParameterStyle)?.text}
-      icon="icon at"
-      title="Query parameter style"
-    />
-    <ToolStripCommandButton
-      command="query.switchAiAssistant"
-      hideDisabled
-      data-testid="QueryTab_switchAiAssistantButton"
-    ></ToolStripCommandButton>
-    <ToolStripCommandButton
-      command="query.beginTransaction"
-      data-testid="QueryTab_beginTransactionButton"
-      hideDisabled
-    />
-    <ToolStripCommandButton command="query.autocommitOnSwitch" data-testid="QueryTab_autocommitOnSwitch" hideDisabled />
-    <ToolStripCommandButton
-      command="query.autocommitOffSwitch"
-      data-testid="QueryTab_autocommitOffSwitch"
-      hideDisabled
-    />
-    <ToolStripCommandButton
-      command="query.commitTransaction"
-      data-testid="QueryTab_commitTransactionButton"
-      hideDisabled
-    />
-    <ToolStripCommandButton
-      command="query.rollbackTransaction"
-      data-testid="QueryTab_rollbackTransactionButton"
-      hideDisabled
-    />
-
-    {#if isProApp() && visibleResultTabs && !busy && hasPermission('dbops/charts')}
-      <ToolStripButton
-        icon="icon chart"
-        data-testid="QueryTab_openChartButton"
-        on:click={() => {
-          domResultTabs?.openCurrentChart();
-        }}
-      >
-        {_t('chart.open', { defaultMessage: 'Open chart' })}</ToolStripButton
-      >
-    {/if}
-    {#if isProApp() && !visibleResultTabs && hasPermission('dbops/charts')}
-      <ToolStripButton
-        icon="icon chart"
-        data-testid="QueryTab_detectChartButton"
-        on:click={() => {
-          autoDetectCharts = !autoDetectCharts;
-        }}
-      >
-        {_t('chart.detect', { defaultMessage: 'Detect chart' })}<FontIcon
-          icon={autoDetectCharts ? 'icon checkbox-marked' : 'icon checkbox-blank'}
-          padLeft
-        /></ToolStripButton
-      >
-    {/if}
-    {#if driver?.isolationLevels}
+      <ToolStripCommandButton command="query.kill" data-testid="QueryTab_killButton" />
+      <ToolStripSaveButton idPrefix="query" />
+      <ToolStripCommandButton command="query.formatCode" />
+      {#if !driver?.singleConnectionOnly}
+        <ToolStripButton
+          icon="icon limit"
+          on:click={() =>
+            showModal(RowsLimitModal, {
+              value: queryRowsLimit,
+              onConfirm: value => {
+                queryRowsLimit = value;
+              },
+            })}
+        >
+          {queryRowsLimit
+            ? _t('query.limitRows', { defaultMessage: 'Limit {queryRowsLimit} rows', values: { queryRowsLimit } })
+            : _t('query.unlimitedRows', { defaultMessage: 'Unlimited rows' })}</ToolStripButton
+        >
+      {/if}
+      {#if resultCount == 1}
+        <ToolStripExportButton
+          command="jslTableGrid.export"
+          {quickExportHandlerRef}
+          label={_t('export.result', { defaultMessage: 'Export result' })}
+        />
+      {/if}
       <ToolStripDropDownButton
-        menu={() => [
-          {
-            label: $connection?.defaultIsolationLevel
-              ? _t('query.defaultIsolationLevelNamed', {
-                  defaultMessage: 'Default ({level})',
-                  values: { level: $connection.defaultIsolationLevel },
-                })
-              : _t('query.defaultIsolationLevel', { defaultMessage: 'Default' }),
-            switchStore: isolationLevelStore,
-            switchStoreGetter: () => get(isolationLevelStore),
-            switchOption: 'level',
-            switchOptionIsDefault: true,
-            closeOnSwitchClick: true,
-            onClick: async () => {
-              isolationLevelStore.set({ level: null });
-              if (sessionId && $connection?.defaultIsolationLevel) {
-                await apiCall('sessions/set-isolation-level', {
-                  sesid: sessionId,
-                  level: $connection.defaultIsolationLevel,
-                });
-              }
+        menu={() =>
+          QUERY_PARAMETER_STYLES.map(param => ({
+            label: param.text,
+            onClick: () => {
+              queryParameterStyle = param.value;
+              appLocalStorage.setItem(`tabdata_queryParamStyle_${tabid}`, queryParameterStyle);
             },
-          },
-          { divider: true },
-          ...driver.isolationLevels.map(level => ({
-            label: level,
-            switchStore: isolationLevelStore,
-            switchStoreGetter: () => get(isolationLevelStore),
-            switchOption: 'level',
-            switchOptionValue: level,
-            closeOnSwitchClick: true,
-            onClick: async () => {
-              if (sessionId) {
-                await apiCall('sessions/set-isolation-level', { sesid: sessionId, level });
-              }
-            },
-          })),
-        ]}
-        label={_t('query.isolationLevel', { defaultMessage: 'Isolation level' })}
-        icon="icon isolation-level"
-        disabled={busy}
-        data-testid="QueryTab_isolationLevelButton"
+          }))}
+        label={QUERY_PARAMETER_STYLES.find(x => x.value == queryParameterStyle)?.text}
+        icon="icon at"
+        title="Query parameter style"
       />
+      <ToolStripCommandButton
+        command="query.switchAiAssistant"
+        hideDisabled
+        data-testid="QueryTab_switchAiAssistantButton"
+      ></ToolStripCommandButton>
+      <ToolStripCommandButton
+        command="query.beginTransaction"
+        data-testid="QueryTab_beginTransactionButton"
+        hideDisabled
+      />
+      <ToolStripCommandButton command="query.autocommitOnSwitch" data-testid="QueryTab_autocommitOnSwitch" hideDisabled />
+      <ToolStripCommandButton
+        command="query.autocommitOffSwitch"
+        data-testid="QueryTab_autocommitOffSwitch"
+        hideDisabled
+      />
+      <ToolStripCommandButton
+        command="query.commitTransaction"
+        data-testid="QueryTab_commitTransactionButton"
+        hideDisabled
+      />
+      <ToolStripCommandButton
+        command="query.rollbackTransaction"
+        data-testid="QueryTab_rollbackTransactionButton"
+        hideDisabled
+      />
+
+      {#if isProApp() && visibleResultTabs && !busy && hasPermission('dbops/charts')}
+        <ToolStripButton
+          icon="icon chart"
+          data-testid="QueryTab_openChartButton"
+          on:click={openChart}
+        >
+          {_t('chart.open', { defaultMessage: 'Open chart' })}</ToolStripButton
+        >
+      {/if}
+      {#if isProApp() && !visibleResultTabs && hasPermission('dbops/charts')}
+        <ToolStripButton
+          icon="icon chart"
+          data-testid="QueryTab_detectChartButton"
+          on:click={() => {
+            autoDetectCharts = !autoDetectCharts;
+          }}
+        >
+          {_t('chart.detect', { defaultMessage: 'Detect chart' })}<FontIcon
+            icon={autoDetectCharts ? 'icon checkbox-marked' : 'icon checkbox-blank'}
+            padLeft
+          /></ToolStripButton
+        >
+      {/if}
+      {#if driver?.isolationLevels}
+        <ToolStripDropDownButton
+          menu={() => [
+            {
+              label: $connection?.defaultIsolationLevel
+                ? _t('query.defaultIsolationLevelNamed', {
+                    defaultMessage: 'Default ({level})',
+                    values: { level: $connection.defaultIsolationLevel },
+                  })
+                : _t('query.defaultIsolationLevel', { defaultMessage: 'Default' }),
+              switchStore: isolationLevelStore,
+              switchStoreGetter: () => get(isolationLevelStore),
+              switchOption: 'level',
+              switchOptionIsDefault: true,
+              closeOnSwitchClick: true,
+              onClick: async () => {
+                isolationLevelStore.set({ level: null });
+                if (sessionId && $connection?.defaultIsolationLevel) {
+                  await apiCall('sessions/set-isolation-level', {
+                    sesid: sessionId,
+                    level: $connection.defaultIsolationLevel,
+                  });
+                }
+              },
+            },
+            { divider: true },
+            ...driver.isolationLevels.map(level => ({
+              label: level,
+              switchStore: isolationLevelStore,
+              switchStoreGetter: () => get(isolationLevelStore),
+              switchOption: 'level',
+              switchOptionValue: level,
+              closeOnSwitchClick: true,
+              onClick: async () => {
+                if (sessionId) {
+                  await apiCall('sessions/set-isolation-level', { sesid: sessionId, level });
+                }
+              },
+            })),
+          ]}
+          label={_t('query.isolationLevel', { defaultMessage: 'Isolation level' })}
+          icon="icon isolation-level"
+          disabled={busy}
+          data-testid="QueryTab_isolationLevelButton"
+        />
+      {/if}
     {/if}
   </svelte:fragment>
 </ToolStripContainer>

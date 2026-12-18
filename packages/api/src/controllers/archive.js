@@ -2,14 +2,23 @@ const fs = require('fs-extra');
 const readline = require('readline');
 const crypto = require('crypto');
 const path = require('path');
-const { archivedir, clearArchiveLinksCache, resolveArchiveFolder, uploadsdir } = require('../utility/directories');
+const {
+  archivedir,
+  clearArchiveLinksCache,
+  resolveArchiveFolder,
+  isArchiveLink,
+  uploadsdir,
+} = require('../utility/directories');
 const socket = require('../utility/socket');
 const loadFilesRecursive = require('../utility/loadFilesRecursive');
 const getJslFileName = require('../utility/getJslFileName');
+const { testJslidAccess } = require('../utility/jslidOwners');
 const { getLogger, extractErrorLogData, jsonLinesParse } = require('dbgate-tools');
 const dbgateApi = require('../shell');
 const jsldata = require('./jsldata');
 const platformInfo = require('../utility/platformInfo');
+const { testStandardPermission } = require('../utility/hasPermission');
+const { checkUploadedFilePath, copyExportFile } = require('../utility/security');
 const { isProApp } = require('../utility/checkLicense');
 const listZipEntries = require('../utility/listZipEntries');
 const unzipJsonLinesFile = require('../shell/unzipJsonLinesFile');
@@ -40,6 +49,7 @@ function assertSafeArchiveName(name, label) {
 }
 
 module.exports = {
+  folders_access: 'user',
   folders_meta: true,
   async folders() {
     const folders = await fs.readdir(archivedir());
@@ -50,6 +60,8 @@ module.exports = {
       },
       ...folders
         .filter(x => x != 'default')
+        // links are not followed outside the desktop app (resolveArchiveFolder)
+        .filter(x => platformInfo.isElectron || !isArchiveLink(x))
         .map(name => ({
           name,
           type: 'jsonl',
@@ -57,16 +69,26 @@ module.exports = {
     ];
   },
 
+  createFolder_access: 'self',
+
   createFolder_meta: true,
-  async createFolder({ folder }) {
+  async createFolder({ folder }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     await fs.mkdir(path.join(archivedir(), folder));
     socket.emitChanged('archive-folders-changed');
     return true;
   },
 
+  createLink_access: 'electron',
+
   createLink_meta: true,
-  async createLink({ linkedFolder }) {
+  async createLink({ linkedFolder }, req) {
+    await testStandardPermission('archive/write', req);
+    // see resolveArchiveFolder - a link gives access to any folder it names
+    if (!platformInfo.isElectron) {
+      throw new Error('DBGM-00000 Archive folder links are supported only in the desktop app');
+    }
     if ( typeof linkedFolder !== 'string' || linkedFolder.length === 0) {
       throw new Error(`DBGM-00244 Invalid linkedFolder: must be a non-empty string`);
     }
@@ -93,6 +115,8 @@ module.exports = {
     });
     return files;
   },
+
+  files_access: 'user',
 
   files_meta: true,
   async files({ folder }) {
@@ -134,11 +158,15 @@ module.exports = {
     }
   },
 
+  refreshFiles_access: 'user',
+
   refreshFiles_meta: true,
   async refreshFiles({ folder }) {
     socket.emitChanged('archive-files-changed', { folder });
     return true;
   },
+
+  refreshFolders_access: 'user',
 
   refreshFolders_meta: true,
   async refreshFolders() {
@@ -146,8 +174,11 @@ module.exports = {
     return true;
   },
 
+  createFile_access: 'self',
+
   createFile_meta: true,
-  async createFile({ folder, file, fileType, tableInfo }) {
+  async createFile({ folder, file, fileType, tableInfo }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
     assertSafeArchiveName(fileType, 'fileType');
@@ -159,8 +190,11 @@ module.exports = {
     return true;
   },
 
+  deleteFile_access: 'self',
+
   deleteFile_meta: true,
-  async deleteFile({ folder, file, fileType }) {
+  async deleteFile({ folder, file, fileType }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
     assertSafeArchiveName(fileType, 'fileType');
@@ -169,8 +203,11 @@ module.exports = {
     return true;
   },
 
+  renameFile_access: 'self',
+
   renameFile_meta: true,
-  async renameFile({ folder, file, newFile, fileType }) {
+  async renameFile({ folder, file, newFile, fileType }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
     assertSafeArchiveName(newFile, 'newFile');
@@ -183,8 +220,11 @@ module.exports = {
     return true;
   },
 
+  modifyFile_access: 'self',
+
   modifyFile_meta: true,
-  async modifyFile({ folder, file, changeSet, mergedRows, mergeKey, mergeMode }) {
+  async modifyFile({ folder, file, changeSet, mergedRows, mergeKey, mergeMode }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
     await jsldata.closeDataStore(`archive://${folder}/${file}`);
@@ -224,8 +264,11 @@ module.exports = {
     return true;
   },
 
+  renameFolder_access: 'self',
+
   renameFolder_meta: true,
-  async renameFolder({ folder, newFolder }) {
+  async renameFolder({ folder, newFolder }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(newFolder, 'newFolder');
     const uniqueName = await this.getNewArchiveFolder({ database: newFolder });
@@ -234,8 +277,11 @@ module.exports = {
     return true;
   },
 
+  deleteFolder_access: 'self',
+
   deleteFolder_meta: true,
-  async deleteFolder({ folder }) {
+  async deleteFolder({ folder }, req) {
+    await testStandardPermission('archive/write', req);
     if (!folder) throw new Error('Missing folder parameter');
     assertSafeArchiveName(folder, 'folder');
     if (folder.endsWith('.link') || folder.endsWith('.zip')) {
@@ -247,8 +293,11 @@ module.exports = {
     return true;
   },
 
+  saveText_access: 'self',
+
   saveText_meta: true,
-  async saveText({ folder, file, text }) {
+  async saveText({ folder, file, text }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
     await fs.writeFile(path.join(resolveArchiveFolder(folder), `${file}.jsonl`), text);
@@ -256,10 +305,14 @@ module.exports = {
     return true;
   },
 
+  saveJslData_access: 'self',
+
   saveJslData_meta: true,
-  async saveJslData({ folder, file, jslid, changeSet }) {
+  async saveJslData({ folder, file, jslid, changeSet }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
+    testJslidAccess(jslid, req);
     const source = getJslFileName(jslid);
     const target = path.join(resolveArchiveFolder(folder), `${file}.jsonl`);
     if (changeSet) {
@@ -276,8 +329,11 @@ module.exports = {
     return true;
   },
 
+  saveRows_access: 'self',
+
   saveRows_meta: true,
-  async saveRows({ folder, file, rows }) {
+  async saveRows({ folder, file, rows }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     assertSafeArchiveName(file, 'file');
     const filePath = path.join(resolveArchiveFolder(folder), `${file}.jsonl`);
@@ -309,6 +365,8 @@ module.exports = {
     return `${name}${index}${suffix}`;
   },
 
+  getArchiveData_access: 'user',
+
   getArchiveData_meta: true,
   async getArchiveData({ folder, file }) {
     assertSafeArchiveName(folder, 'folder');
@@ -322,21 +380,30 @@ module.exports = {
     return rows.filter(x => !x.__isStreamHeader);
   },
 
+  saveUploadedZip_access: 'self',
+
   saveUploadedZip_meta: true,
-  async saveUploadedZip({ filePath, fileName }) {
+  async saveUploadedZip({ filePath, fileName }, req) {
+    await testStandardPermission('archive/write', req);
     if (!fileName?.endsWith('.zip')) {
       throw new Error(`${fileName} is not a ZIP file`);
     }
     assertSafeArchiveName(fileName.slice(0, -4), 'fileName');
+    if (!platformInfo.isElectron && !checkUploadedFilePath(filePath)) {
+      throw new Error('DBGM-00000 Only an uploaded file can be saved to the archive');
+    }
     const folder = await this.getNewArchiveFolder({ database: fileName });
-    await fs.copyFile(filePath, path.join(archivedir(), folder));
+    await copyExportFile(filePath, path.join(archivedir(), folder), { noFollow: !platformInfo.isElectron });
     socket.emitChanged(`archive-folders-changed`);
 
     return null;
   },
 
+  zip_access: 'self',
+
   zip_meta: true,
-  async zip({ folder }) {
+  async zip({ folder }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     const newFolder = await this.getNewArchiveFolder({ database: folder + '.zip' });
     await zipDirectory(path.join(archivedir(), folder), path.join(archivedir(), newFolder));
@@ -345,8 +412,11 @@ module.exports = {
     return null;
   },
 
+  unzip_access: 'self',
+
   unzip_meta: true,
-  async unzip({ folder }) {
+  async unzip({ folder }, req) {
+    await testStandardPermission('archive/write', req);
     assertSafeArchiveName(folder, 'folder');
     const newFolder = await this.getNewArchiveFolder({ database: folder.slice(0, -4) });
     await unzipDirectory(path.join(archivedir(), folder), path.join(archivedir(), newFolder));
@@ -354,6 +424,8 @@ module.exports = {
 
     return null;
   },
+
+  getZippedPath_access: 'user',
 
   getZippedPath_meta: true,
   async getZippedPath({ folder }) {

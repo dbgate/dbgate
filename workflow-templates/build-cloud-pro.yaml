@@ -25,17 +25,17 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Use Node.js 22.x
+      - name: Use Node.js 24.x
         uses: actions/setup-node@v1
         with:
-          node-version: 22.x
+          node-version: 24.x
 
       - name: Install jq
         run: |
           sudo apt-get install jq -y
 
       - name: Setup `packer`
-        uses: hashicorp/setup-packer@main
+        uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
         with:
           version: latest
 
@@ -79,7 +79,7 @@ jobs:
           path: artifacts
 
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: 'artifacts/**'
@@ -96,6 +96,11 @@ jobs:
       #   run: |
       #     cd ../dbgate-merged/packer
       #     packer build ./azure-ubuntu.pkr.hcl
+
+      - name: Generate packer provisioning scripts
+        run: |
+          cd ../dbgate-merged/packer
+          node build-with-user.js
 
       - name: Run `packer init` for AWS
         run: |

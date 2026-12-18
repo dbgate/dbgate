@@ -1,60 +1,106 @@
-const getChartExport = (title, config, imageFile, plugins) => {
-  const PLUGIN_TAGS = {
-    zoom: '<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/1.2.0/chartjs-plugin-zoom.min.js" integrity="sha512-TT0wAMqqtjXVzpc48sI0G84rBP+oTkBZPgeRYIOVRGUdwJsyS3WPipsNh///ay2LJ+onCM23tipnz6EvEy2/UA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>',
-    dataLabels:
-      '<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js" integrity="sha512-JPcRR8yFa8mmCsfrw4TNte1ZvF1e3+1SdGMslZvmrzDYxS69J7J49vkFL8u6u8PlPJK+H3voElBtUCzaXj+6ig==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>',
-    outlabels:
-      '<script src="https://cdn.jsdelivr.net/npm/@energiency/chartjs-plugin-piechart-outlabels@1.3.4/dist/chartjs-plugin-piechart-outlabels.min.js"></script>',
-  };
+const { createChartFormatter, fitChartLegend } = require('dbgate-datalib');
 
-  return `<html>
-<meta charset='utf-8'>
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
+// JSON embedded in <script> must not be able to close the script element
+function toScriptJson(value) {
+  return JSON.stringify(value ?? {})
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+// source code of self-contained function embedded into <script>
+// only "</script" can close the script element; replacing every "</" would break regular expressions (eg. /</g)
+function getFunctionSource(func) {
+  return func.toString().replace(/<\/script/gi, '<\\/script');
+}
+
+/**
+ * Creates standalone HTML page with exported chart.
+ * @param {string} title
+ * @param {{ option: any, themeType?: 'light' | 'dark' }} config ECharts option (JSON-serializable)
+ * @param {string} imageFile preview image file name, displayed until ECharts is loaded
+ */
+const getChartExport = (title, config, imageFile) => {
+  const isDark = config?.themeType == 'dark';
+  const background = isDark ? '#151B23' : '#FFFFFF';
+  const foreground = isDark ? '#9AA5B5' : '#5B6575';
+
+  return `<!doctype html>
+<html>
 <head>
-    ${title ? `<title>${title}</title>` : ''}
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.6.0/chart.min.js" integrity="sha512-GMGzUEevhWh8Tc/njS0bDpwgxdCJLQBWG3Z2Ct+JGOpVnEmjvNx6ts4v6A2XJf1HOrtOsfhv3hBKpK9kE5z8AQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js" integrity="sha512-qTXRIMyZIFb8iQcfjXWCO8+M5Tbc38Qi5WzdPOYZHIlZpzBHG3L3by84BBBOiRGiEb7KKtAOAs5qYdUiZiQNNQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-moment/1.0.0/chartjs-adapter-moment.min.js" integrity="sha512-oh5t+CdSBsaVVAvxcZKy3XJdP7ZbYUBSRCXDTVn0ODewMDDNnELsrG9eDm8rVZAQg7RsDD/8K3MjPAFB13o6eA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js" integrity="sha512-UXumZrZNiOwnTcZSHLOfcTs0aos2MzBWHXOHOuB0J/R44QB0dwY5JgfbvljXcklVf65Gc4El6RjZ+lnwd2az2g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    ${plugins.map(plugin => PLUGIN_TAGS[plugin] ?? '')}
+    <meta charset='utf-8'>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    ${title ? `<title>${escapeHtml(title)}</title>` : ''}
+    <script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"></script>
 
     <style>
-        a { text-decoration: none }
-
-        .footer { 
-            float: right;
-            font-family: Arial;
-            color: #888;
-            margin-top: 10px;
-            margin-right: 10px;
+        html, body { margin: 0; height: 100%; background: ${background}; }
+        a { text-decoration: none; color: inherit; text-decoration: underline; }
+        .container { position: relative; height: calc(100% - 36px); min-height: 360px; }
+        #myChart { position: absolute; inset: 0; }
+        #myImage { max-width: 100%; max-height: 100%; }
+        .footer {
+            text-align: right;
+            font-family: Arial, sans-serif;
+            color: ${foreground};
+            padding: 10px 14px;
             font-size: 10pt;
         }
     </style>
-
-    <script>
-        const config = ${JSON.stringify(config)};
-
-        function showChart() {
-            document.getElementById('myImage').style.display = "none";
-
-            const myChart = new Chart(
-                document.getElementById('myChart'),
-                config
-            );
-        }
-    </script>
 </head>
 
-<body onload="showChart()">
-    <img src="${imageFile}" id="myImage" />
-
-    <div>
-        <canvas id="myChart"></canvas>
+<body>
+    <div class="container">
+        <img src="${escapeHtml(imageFile)}" id="myImage" alt="" />
+        <div id="myChart"></div>
     </div>
 
     <div class="footer">
-        Exported from <a href='https://www.dbgate.io/' target='_blank'>DbGate</a>, powered by <a href='https://www.chartjs.org/' target='_blank'>Chart.js</a>
+        Exported from <a href='https://www.dbgate.io/' target='_blank'>DbGate</a>, powered by <a href='https://echarts.apache.org/' target='_blank'>Apache ECharts</a>
     </div>
+
+    <script>
+        const option = ${toScriptJson(config?.option)};
+
+        const createChartFormatter = ${getFunctionSource(createChartFormatter)};
+
+        // legend can have more rows - chart is moved by real legend size
+        const fitChartLegend = ${getFunctionSource(fitChartLegend)};
+
+        // formatters are exported as { __chartFormatter: config }
+        function reviveFormatters(value) {
+            if (Array.isArray(value)) return value.map(reviveFormatters);
+            if (value && typeof value == 'object') {
+                if (value.__chartFormatter) return createChartFormatter(value.__chartFormatter);
+                for (const key of Object.keys(value)) value[key] = reviveFormatters(value[key]);
+            }
+            return value;
+        }
+
+        window.addEventListener('load', function () {
+            if (!window.echarts) return;
+            document.getElementById('myImage').style.display = 'none';
+            const chart = echarts.init(document.getElementById('myChart'));
+            const revivedOption = reviveFormatters(option);
+            chart.setOption(revivedOption);
+            fitChartLegend(chart, revivedOption);
+            window.addEventListener('resize', function () {
+                chart.resize();
+                // legend rows depend on the width
+                fitChartLegend(chart, revivedOption);
+            });
+        });
+    </script>
 </body>
 
 </html>`;

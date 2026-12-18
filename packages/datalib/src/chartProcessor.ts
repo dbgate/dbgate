@@ -3,11 +3,13 @@ import {
   ChartDateParsed,
   ChartDefinition,
   ChartLimits,
+  isPieLikeChartType,
   ChartYFieldDefinition,
   ProcessedChart,
 } from './chartDefinitions';
 import _sortBy from 'lodash/sortBy';
 import _sum from 'lodash/sum';
+import _max from 'lodash/max';
 import _zipObject from 'lodash/zipObject';
 import _mapValues from 'lodash/mapValues';
 import _pick from 'lodash/pick';
@@ -17,12 +19,31 @@ import {
   chartsHaveSimilarRange,
   computeChartBucketCardinality,
   computeChartBucketKey,
+  finalizeChartAverages,
   fillChartTimelineBuckets,
+  getChartValueKey,
   getChartYRange,
   runTransformFunction,
   tryParseChartDate,
 } from './chartTools';
 import { getChartScore, getChartYFieldScore } from './chartScoring';
+
+/**
+ * Drivers return values, which don't fit into JS number, as wrapped strings
+ * (eg. PostgreSQL numeric => { $decimal: '1.98' }, bigint => { $bigint: '123' }).
+ * Charts work with numbers, so these are unwrapped to plain strings, which are parsed as numbers later.
+ */
+export function normalizeChartRow(row: any) {
+  if (!row || typeof row != 'object') return row;
+  let res = null;
+  for (const [key, value] of Object.entries(row)) {
+    if (value && typeof value == 'object' && ('$decimal' in value || '$bigint' in value)) {
+      if (!res) res = { ...row };
+      res[key] = String((value as any).$decimal ?? (value as any).$bigint);
+    }
+  }
+  return res ?? row;
+}
 
 export class ChartProcessor {
   chartsProcessing: ProcessedChart[] = [];
@@ -164,7 +185,8 @@ export class ChartProcessor {
     processColumnType(stringColumns, transform => transform == 'identity', 'bar', 'identity');
   }
 
-  addRow(row: any) {
+  addRow(rawRow: any) {
+    const row = normalizeChartRow(rawRow);
     const dateColumns: { [key: string]: ChartDateParsed } = {};
     const numericColumns: { [key: string]: number } = {};
     const numericColumnsForAutodetect: { [key: string]: number } = {};
@@ -355,6 +377,8 @@ export class ChartProcessor {
           }
         }
 
+        finalizeChartAverages(addedChart);
+
         if (sortOrder == 'ascValues' || sortOrder == 'descValues') {
           addedChart.bucketKeysOrdered = _sortBy([...addedChart.bucketKeysSet], key =>
             computeChartBucketCardinality(addedChart.buckets[key])
@@ -364,6 +388,9 @@ export class ChartProcessor {
           }
         }
       }
+
+      // natural sort order (idempotent for other orders)
+      finalizeChartAverages(addedChart);
 
       if (!addedChart.isGivenDefinition) {
         addedChart = {
@@ -396,6 +423,7 @@ export class ChartProcessor {
       addedChart.groups = [...addedChart.groupSet];
       addedChart.bucketKeysSet = undefined;
       addedChart.groupSet = undefined;
+      addedChart.averageCounts = undefined;
     }
 
     this.charts = [
@@ -407,8 +435,12 @@ export class ChartProcessor {
     ];
   }
   groupPieOtherBuckets(chart: ProcessedChart) {
-    if (chart.definition.chartType != 'pie' && chart.definition.chartType != 'polarArea') {
+    if (!isPieLikeChartType(chart.definition.chartType)) {
       return; // only for pie charts
+    }
+    if (chart.definition.groupingField) {
+      // each series is one ring, its buckets have keys "group::category" - small slices are not grouped
+      return;
     }
     const ratioLimit = chart.definition.pieRatioLimit ?? ChartLimits.PIE_RATIO_LIMIT;
     let countLimit = chart.definition.pieCountLimit ?? ChartLimits.PIE_COUNT_LIMIT;
@@ -420,17 +452,59 @@ export class ChartProcessor {
     // }
     const otherBucket: any = {};
     let newBuckets: any = {};
+
+    // values are merged by their aggregate function - AVG is weighted by count of rows, MIN/MAX is not summed
+    const aggregateByValueKey: { [valueKey: string]: string } = {};
+    for (const ydef of chart.definition.ydefs) {
+      aggregateByValueKey[getChartValueKey(ydef, chart.definition.ydefs)] = ydef.aggregateFunction;
+    }
+    const otherAverageCounts: { [valueKey: string]: number } = {};
+    const addToOtherBucket = (bucketKey: string, bucket: any) => {
+      for (const field in bucket) {
+        const value = bucket[field];
+        if (value == null) continue;
+        const previous = otherBucket[field];
+        switch (aggregateByValueKey[field]) {
+          case 'min':
+            otherBucket[field] = previous == null ? value : Math.min(previous, value);
+            break;
+          case 'max':
+            otherBucket[field] = previous == null ? value : Math.max(previous, value);
+            break;
+          case 'avg': {
+            const count = chart.averageCounts?.[bucketKey]?.[field] ?? 1;
+            const previousCount = otherAverageCounts[field] ?? 0;
+            otherBucket[field] = ((previous ?? 0) * previousCount + value * count) / (previousCount + count);
+            otherAverageCounts[field] = previousCount + count;
+            break;
+          }
+          default:
+            otherBucket[field] = (previous ?? 0) + value;
+        }
+      }
+    };
     const cardSum = _sum(Object.values(chart.buckets).map(bucket => computeChartBucketCardinality(bucket)));
 
     if (cardSum == 0) {
       return; // no buckets to process
     }
 
+    const smallBucketKeys = new Set(
+      Object.keys(chart.buckets).filter(key => computeChartBucketCardinality(chart.buckets[key]) / cardSum < ratioLimit)
+    );
+    const smallSum = _sum([...smallBucketKeys].map(key => computeChartBucketCardinality(chart.buckets[key])));
+    const largestKept = _max(
+      Object.keys(chart.buckets)
+        .filter(key => !smallBucketKeys.has(key))
+        .map(key => computeChartBucketCardinality(chart.buckets[key]))
+    );
+    // ratio limit is not used, when "Other" would be the largest slice (eg. many slices with similar small values)
+    // - count limit keeps the largest slices instead of the meaningless chart with "Other" only
+    const useRatioLimit = largestKept != null && smallSum <= largestKept;
+
     for (const [bucketKey, bucket] of Object.entries(chart.buckets)) {
-      if (computeChartBucketCardinality(bucket) / cardSum < ratioLimit) {
-        for (const field in bucket) {
-          otherBucket[field] = (otherBucket[field] ?? 0) + bucket[field];
-        }
+      if (useRatioLimit && smallBucketKeys.has(bucketKey)) {
+        addToOtherBucket(bucketKey, bucket);
       } else {
         newBuckets[bucketKey] = bucket;
       }
@@ -446,19 +520,26 @@ export class ChartProcessor {
         if (index < countLimit) {
           newBuckets2[key] = newBuckets[key];
         } else {
-          for (const field in newBuckets[key]) {
-            otherBucket[field] = (otherBucket[field] ?? 0) + newBuckets[key][field];
-          }
+          addToOtherBucket(key, newBuckets[key]);
         }
       });
       newBuckets = newBuckets2;
     }
 
     if (Object.keys(otherBucket).length > 0) {
+      // data can contain real category "Other" - grouped values are added to it, not overwrite it
+      if (newBuckets['Other']) {
+        addToOtherBucket('Other', newBuckets['Other']);
+      }
       newBuckets['Other'] = otherBucket;
+      chart.pieOtherBucketKey = 'Other';
     }
     chart.buckets = newBuckets;
-    chart.bucketKeysOrdered = [...chart.bucketKeysOrdered, 'Other'].filter(key => key in newBuckets);
+    chart.bucketKeysOrdered = [
+      ...chart.bucketKeysOrdered,
+      // data can contain real category "Other" - it must not be listed twice
+      ...(chart.bucketKeysOrdered.includes('Other') ? [] : ['Other']),
+    ].filter(key => key in newBuckets);
   }
 
   applyRawData(
@@ -485,14 +566,18 @@ export class ChartProcessor {
     const bucketGroup = chart.definition.groupingField
       ? runTransformFunction(row[chart.definition.groupingField], chart.definition.groupTransformFunction)
       : null;
-    if (bucketGroup) {
+    // 0 and false are valid series (eg. status 0/1, boolean flags) - only missing value is skipped
+    if (bucketGroup != null && bucketGroup !== '') {
       chart.groupSet.add(bucketGroup);
     }
     if (chart.groupSet.size > ChartLimits.CHART_GROUP_LIMIT) {
-      chart.errorMessage = `Chart has too many groups, limit is ${ChartLimits.CHART_GROUP_LIMIT}.`;
+      chart.errorMessage =
+        `The chart would have more than ${ChartLimits.CHART_GROUP_LIMIT} series. ` +
+        'Choose a column with fewer distinct values for series, group it (eg. date by year), or add a filter.';
     }
 
-    if (!bucketKey) {
+    // 0 and false are valid categories - only missing value is skipped
+    if (bucketKey == null || bucketKey === '') {
       return; // skip if no bucket key
     }
 

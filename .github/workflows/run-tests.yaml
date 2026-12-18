@@ -16,10 +16,10 @@ jobs:
   all-tests:
     runs-on: ubuntu-latest
     steps:
-      - name: Use Node.js 22.x
+      - name: Use Node.js 24.x
         uses: actions/setup-node@v1
         with:
-          node-version: 22.x
+          node-version: 24.x
       - uses: actions/checkout@v3
         with:
           fetch-depth: 1
@@ -29,9 +29,9 @@ jobs:
           repository: dbgate/dbgate-pro
           token: ${{ secrets.GH_TOKEN }}
           path: dbgate-pro
-          ref: 5879d9466ab691eb2332869dbdccf1cbeab5d9e0
+          ref: fc175b535f7ffb432d7deb20deac25e5fa7310a4
       - name: Diflow install
-        run: npm install -g diflow
+        run: npm install -g diflow@1.0.6
       - name: Merge dbgate/dbgate-pro
         shell: bash
         run: |
@@ -126,7 +126,8 @@ jobs:
         ports:
           - 3050:3050
       mongodb:
-        image: mongo:4.0.12
+        image: mongo:4.4.29
+        options: '--health-cmd "mongo --quiet --eval ''db.adminCommand({ ping: 1 })''" --health-interval 5s --health-timeout 5s --health-retries 12'
         ports:
           - 27017:27017
         volumes:

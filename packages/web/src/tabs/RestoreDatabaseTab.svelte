@@ -5,12 +5,13 @@
   import { apiCall, apiOff, apiOn } from '../utility/api';
 
   import { getActiveComponent } from '../utility/createActivator';
-  import { useConnectionInfo, useDatabaseInfo, useFiles } from '../utility/metadataLoaders';
+  import { useConnectionInfo, useDatabaseInfo, useFiles, useSettings } from '../utility/metadataLoaders';
 
   const getCurrentEditor = () => getActiveComponent('RestoreDatabaseTab');
 </script>
 
 <script lang="ts">
+  import { trackUsage } from '../utility/usageAnalytics';
   import FontIcon from '../icons/FontIcon.svelte';
   import getElectron from '../utility/getElectron';
   import WidgetColumnBar from '../widgets/WidgetColumnBar.svelte';
@@ -21,15 +22,17 @@
   import _ from 'lodash';
   import VerticalSplitter from '../elements/VerticalSplitter.svelte';
   import SelectField from '../forms/SelectField.svelte';
+  import CheckboxField from '../forms/CheckboxField.svelte';
   import FormStyledButtonLikeLabel from '../buttons/FormStyledButtonLikeLabel.svelte';
   import resolveApi, { resolveApiHeaders } from '../utility/resolveApi';
   import { showSnackbarError } from '../utility/snackbar';
-  import uuidv1 from 'uuid/v1';
+  import { v1 as uuidv1 } from 'uuid';
   import LoadingInfo from '../elements/LoadingInfo.svelte';
   import FormStyledButton from '../buttons/FormStyledButton.svelte';
   import { extensions } from '../stores';
   import { isProApp } from '../utility/proTools';
   import { onDestroy } from 'svelte';
+  import RunnerOutputFiles from '../query/RunnerOutputFiles.svelte';
 
   export let tabid;
   export let conid;
@@ -53,6 +56,8 @@
   let runningUploadName = null;
 
   const connection = useConnectionInfo({ conid });
+  const settings = useSettings();
+  $: diagnosticsEnabled = $settings?.['behaviour.useDiagnosticTools'] === true;
 
   const sqlFiles = useFiles({ folder: 'sql' });
 
@@ -61,10 +66,13 @@
 
   $: driver = findEngineDriver($connection, $extensions);
   $: formArgs = (driver?.getNativeOperationFormArgs ? driver.getNativeOperationFormArgs('restore') : null) ?? [];
-  $: restoreToolArg = formArgs.find(arg => arg.name == 'restoreTool');
+  $: restoreToolArg = driver?.supportsNodejsRestore
+    ? formArgs.find(arg => arg.name == 'restoreTool' && arg.options?.length > 1)
+    : null;
   let restoreTool = null;
+  let stopOnError = false;
   $: if (driver && !restoreTool) {
-    restoreTool = driver.supportsNodejsRestore ? 'dbgate-pg-dumper' : 'native';
+    restoreTool = driver.supportsNodejsRestore ? driver.nodejsRestoreTool : 'native';
   }
   $: isUploading = activeUploadCount > 0;
 
@@ -115,11 +123,18 @@
       inputFile: usedFile,
       inputUploadName: sourceType == 'upload' ? inputUploadName : null,
       runid: runnerId,
-      options: { restoreTool },
+      options: { restoreTool, stopOnError },
     };
   }
 
   async function handleExecute() {
+    trackUsage({
+      feature: 'restore_database',
+      action: 'execute',
+      tab: 'restore_database',
+      engine: driver?.engine,
+      param: restoreTool || 'native',
+    });
     busy = true;
     operationStatus = 'Running';
 
@@ -143,10 +158,24 @@
   }
 
   async function handleCancel() {
+    trackUsage({
+      feature: 'restore_database',
+      action: 'cancel',
+      tab: 'restore_database',
+      engine: driver?.engine,
+      param: restoreTool || 'native',
+    });
     await apiCall('runners/cancel', { runid: runnerId });
   }
 
   async function handleGenerateCommand() {
+    trackUsage({
+      feature: 'restore_database',
+      action: 'generate_command',
+      tab: 'restore_database',
+      engine: driver?.engine,
+      param: restoreTool || 'native',
+    });
     try {
       const resp = await apiCall('database-connections/native-restore-command', await getRestoreParams());
       copyTextToClipboard(resp.commandLine);
@@ -250,12 +279,16 @@
   }
 
   async function handleBrowse() {
+    const restoreExtensions = driver?.restoreFileExtensions ?? ['sql'];
     const filePaths = await electron.showOpenDialog({
       filters: [
         {
           name: `All supported files`,
-          extensions: ['sql'],
+          extensions: restoreExtensions,
         },
+        ...restoreExtensions
+          .filter(extension => extension != 'sql')
+          .map(extension => ({ name: `${extension.toUpperCase()} files`, extensions: [extension] })),
         { name: `SQL files`, extensions: ['sql'] },
       ],
       properties: ['showHiddenFiles', 'openFile'],
@@ -374,6 +407,21 @@
             />
           </div>
         {/if}
+        {#if driver?.supportsNodejsRestore && restoreTool == driver?.nodejsRestoreTool}
+          <label class="checkbox-option">
+            <CheckboxField
+              checked={stopOnError}
+              data-testid="RestoreDatabaseTab_stopOnError"
+              on:change={event => (stopOnError = event.target.checked)}
+            />
+            <span>Stop on first error</span>
+          </label>
+        {/if}
+        {#if diagnosticsEnabled && runnerId}
+          <div class="diagnostic-report-link">
+            <RunnerOutputFiles compact {runnerId} {executeNumber} />
+          </div>
+        {/if}
       </div>
     </svelte:fragment>
 
@@ -405,7 +453,7 @@
         >Run</ToolStripButton
       >
     {/if}
-    {#if isPremium && restoreTool != 'dbgate-pg-dumper'}
+    {#if isPremium && restoreTool != driver?.nodejsRestoreTool}
       <ToolStripButton
         icon="img shell"
         on:click={handleGenerateCommand}
@@ -463,6 +511,13 @@
     margin-bottom: 3px;
   }
 
+  .checkbox-option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 10px 10px;
+  }
+
   .labelw {
     width: 8em;
   }
@@ -475,5 +530,9 @@
   .selected-file {
     margin-top: 10px;
     overflow-wrap: anywhere;
+  }
+
+  .diagnostic-report-link {
+    margin: 0 20px 10px;
   }
 </style>

@@ -1,6 +1,8 @@
 import { ColumnInfo } from './dbinfo';
 
 export interface SqlDialect {
+  // supports aggregated charts from tables (GROUP BY in database, TRUNC:* date transforms)
+  supportsTableCharts?: boolean;
   rangeSelect?: boolean;
   limitSelect?: boolean;
   ilike?: boolean;
@@ -36,6 +38,8 @@ export interface SqlDialect {
   createColumn?: boolean;
   dropColumn?: boolean;
   changeColumn?: boolean;
+  // supports changing column position in table (eg. MySQL ALTER TABLE ... MODIFY COLUMN ... AFTER/FIRST)
+  changeColumnPosition?: boolean;
   changeAutoIncrement?: boolean;
   createIndex?: boolean;
   dropIndex?: boolean;
