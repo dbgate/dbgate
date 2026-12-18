@@ -7,6 +7,8 @@ name: Cloud images PREMIUM
     tags:
       - v[0-9]+.[0-9]+.[0-9]+
       - v[0-9]+.[0-9]+.[0-9]+-packer-beta.[0-9]+
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ${{ matrix.os }}

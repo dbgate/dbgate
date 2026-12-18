@@ -8,6 +8,8 @@ name: Update Workflows
       - master
     paths:
       - workflow-templates/**
+permissions:
+  contents: read
 jobs:
   update-workflows:
     runs-on: ubuntu-latest

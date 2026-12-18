@@ -10,6 +10,10 @@ on:
     paths:
       - e2e-tests/containers/**
 
+permissions:
+  contents: read
+  packages: write # docker push to ghcr.io with GITHUB_TOKEN
+
 jobs:
   build-docker-ssh:
     runs-on: ubuntu-latest

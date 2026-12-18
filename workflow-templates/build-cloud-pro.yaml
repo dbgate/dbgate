@@ -7,6 +7,9 @@ on:
       # - 'v[0-9]+.[0-9]+.[0-9]+-premium-beta.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-packer-beta.[0-9]+'
 
+permissions:
+  contents: write # softprops/action-gh-release uploads the release assets
+
 jobs:
   build:
 

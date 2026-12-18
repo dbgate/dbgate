@@ -11,6 +11,9 @@ name: Build test containers
       - hotfix/**
     paths:
       - e2e-tests/containers/**
+permissions:
+  contents: read
+  packages: write
 jobs:
   build-docker-ssh:
     runs-on: ubuntu-latest

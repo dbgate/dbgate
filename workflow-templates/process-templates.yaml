@@ -7,6 +7,9 @@ on:
     paths:
       - "workflow-templates/**"
 
+permissions:
+  contents: read # the push uses WORKFLOW_CHANGE_ACCESS_TOKEN
+
 jobs:
   update-workflows:
     runs-on: ubuntu-latest

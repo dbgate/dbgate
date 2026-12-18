@@ -6,6 +6,8 @@ name: Diflow merge
   push:
     branches:
       - master
+permissions:
+  contents: read
 jobs:
   merge:
     runs-on: ubuntu-latest

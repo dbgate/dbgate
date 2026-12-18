@@ -13,6 +13,8 @@ name: Cypress tests with screenshots PREMIUM
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   e2e-tests:
     runs-on: ubuntu-latest
