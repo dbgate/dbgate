@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v3
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - _include: checkout-and-merge-pro
 

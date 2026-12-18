@@ -6,6 +6,7 @@ checkout-and-merge-pro:
     with:
       repository: dbgate/dbgate-pro
       token: ${{ secrets.GH_TOKEN }}
+      persist-credentials: false
       path: dbgate-pro
       ref: fc175b535f7ffb432d7deb20deac25e5fa7310a4
   - name: Diflow install
