@@ -9,6 +9,7 @@ const translationsDir = path.join(__dirname, '../../translations');
 const enFilePath = path.join(translationsDir, 'en.json');
 
 const languageNames = {
+    'ar.json': 'Arabic',
     'cs.json': 'Czech',
     'de.json': 'German',
     'es.json': 'Spanish',
