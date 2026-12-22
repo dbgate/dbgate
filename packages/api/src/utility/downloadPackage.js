@@ -4,20 +4,14 @@ const axios = require('axios');
 // const tarballExtract = require('tarball-extract');
 const path = require('path');
 const fs = require('fs');
-const zlib = require('zlib');
 const tar = require('tar');
 const ncp = require('ncp').ncp;
 const { uploadsdir } = require('./directories');
 const { downloadFile } = require('./downloader');
 
 function extractTarball(tmpFile, destination) {
-  return new Promise((resolve, reject) => {
-    fs.createReadStream(tmpFile)
-      .pipe(zlib.createGunzip())
-      .pipe(tar.extract({ cwd: destination }))
-      .on('error', err => reject(err))
-      .on('end', () => resolve());
-  });
+  // gzip is detected from the content of the file
+  return tar.extract({ file: tmpFile, cwd: destination });
 }
 
 function copyDirectory(source, target) {
