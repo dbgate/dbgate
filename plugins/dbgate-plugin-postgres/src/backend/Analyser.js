@@ -87,6 +87,7 @@ class Analyser extends DatabaseAnalyser {
       $hashColumnAggTail: this.driver.dialect.stringAgg ? ", ',' ORDER BY a.attnum" : '',
       $hashConstraintAggTail: this.driver.dialect.stringAgg ? ", ',' ORDER BY con.conname" : '',
       $md5Function: this.dialect?.isFipsComplianceOn ? 'LENGTH' : 'MD5',
+      $sizeBytes: this.driver.__analyserInternals.skipTableSize ? 'NULL' : 'pg_relation_size(c.oid)',
     });
     return query;
   }
