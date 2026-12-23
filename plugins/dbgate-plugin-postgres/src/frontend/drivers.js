@@ -489,7 +489,9 @@ const cockroachDriver = {
     dropColumnDependencies: ['primaryKey', 'dependencies'],
     dropPrimaryKey: false,
   },
-  __analyserInternals: {},
+  __analyserInternals: {
+    skipTableSize: true,
+  },
   icon: cockroachIcon,
 };
 
