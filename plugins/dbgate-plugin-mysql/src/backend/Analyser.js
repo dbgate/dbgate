@@ -18,8 +18,9 @@ function quoteDefaultValue(value, extra) {
 }
 
 function normalizeTypeName(typeName) {
-  if (/int\(\d+\)/.test(typeName)) return 'int';
-  return typeName;
+  // display width of integer types is significant only for zerofill and tinyint(1), which is used as boolean
+  if (!_.isString(typeName) || /zerofill|^tinyint\(1\)/i.test(typeName)) return typeName;
+  return typeName.replace(/^((?:tiny|small|medium|big)?int)\(\d+\)/i, '$1');
 }
 
 function extractOnUpdateExpression(extra) {
