@@ -82,8 +82,9 @@ function processDependencies(
             conditionType: 'and',
             conditions: [
               extractChangeSetCondition(baseCmd, `t${subFkPath.length}`),
+              // Correlate the child row being deleted. The parent primary key is not a column of the child.
               // @ts-ignore
-              ...table.primaryKey.columns.map(column => ({
+              ...(depTable?.primaryKey?.columns || []).map(column => ({
                 conditionType: 'binary',
                 operator: '=',
                 left: {
