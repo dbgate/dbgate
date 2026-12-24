@@ -75,8 +75,17 @@ class Dumper extends SqlDumper {
   }
 
   columnDefinition(col, options) {
+    if (col.identityGeneration) {
+      super.columnDefinition(col, options);
+      if (col.identityGeneration == 'always') this.put(' ^generated ^always ^as ^identity');
+      else this.put(' ^generated ^by ^default ^as ^identity');
+      return;
+    }
     if (col.autoIncrement) {
-      this.put('^serial');
+      const baseType = (col.dataType || '').toLowerCase().split('(')[0].trim();
+      if (baseType == 'smallint' || baseType == 'int2') this.put('^smallserial');
+      else if (baseType == 'bigint' || baseType == 'int8') this.put('^bigserial');
+      else this.put('^serial');
       return;
     }
     super.columnDefinition(col, options);

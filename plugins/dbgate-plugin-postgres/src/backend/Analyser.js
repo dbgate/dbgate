@@ -7,8 +7,19 @@ const { DatabaseAnalyser, isTypeString, isTypeNumeric, isCompositeDbName, splitC
 function normalizeTypeName(dataType) {
   if (dataType == 'character varying') return 'varchar';
   if (dataType == 'timestamp without time zone') return 'timestamp';
+  const timestampPrecision = dataType?.match(/^timestamp\((\d+)\) without time zone$/);
+  if (timestampPrecision) return `timestamp(${timestampPrecision[1]})`;
+  const timePrecision = dataType?.match(/^time\((\d+)\) without time zone$/);
+  if (timePrecision) return `time(${timePrecision[1]})`;
   return dataType;
 }
+
+// atttypmod for timestamp/time is the precision itself, including 0. Other types keep typmod NULL
+// so format_type still returns the unsuffixed name (numeric width is read separately below).
+const columnDataTypeExpr = `CASE
+        WHEN t.typname IN ('timestamp', 'timestamptz', 'time', 'timetz') THEN format_type(a.atttypid, a.atttypmod)
+        ELSE format_type(a.atttypid, NULL)
+    END`;
 
 function getColumnInfo(
   {
@@ -19,6 +30,7 @@ function getColumnInfo(
     numeric_precision,
     numeric_scale,
     default_value,
+    attidentity,
     postgres_table_id,
     postgres_column_id,
   },
@@ -29,9 +41,12 @@ function getColumnInfo(
   const normDataType = normalizeTypeName(data_type);
   let fullDataType = normDataType;
   if (char_max_length && isTypeString(normDataType)) fullDataType = `${normDataType}(${char_max_length})`;
-  if (numeric_precision && numeric_scale && isTypeNumeric(normDataType))
+  // Scale 0 is a real scale (numeric(10,0)); a truthy check drops it.
+  if (numeric_precision != null && numeric_scale != null && isTypeNumeric(normDataType))
     fullDataType = `${normDataType}(${numeric_precision},${numeric_scale})`;
-  const autoIncrement = !!(default_value && default_value.startsWith('nextval('));
+  // Identity wins over a nextval default so scripting keeps GENERATED AS IDENTITY.
+  const identityGeneration = attidentity == 'a' ? 'always' : attidentity == 'd' ? 'byDefault' : undefined;
+  const autoIncrement = !identityGeneration && !!(default_value && default_value.startsWith('nextval('));
   if (
     table &&
     geometryColumns &&
@@ -54,8 +69,9 @@ function getColumnInfo(
     columnName: column_name,
     dataType: fullDataType,
     notNull: !is_nullable || is_nullable == 'NO' || is_nullable == 'no',
-    defaultValue: autoIncrement ? undefined : default_value,
+    defaultValue: autoIncrement || identityGeneration ? undefined : default_value,
     autoIncrement,
+    identityGeneration,
     postgresTableId: postgres_table_id,
     postgresColumnId: postgres_column_id,
   };
@@ -77,6 +93,19 @@ function getParametersSqlString(parameters = []) {
 class Analyser extends DatabaseAnalyser {
   constructor(dbhan, driver, version) {
     super(dbhan, driver, version);
+    this.serverVersion = version;
+  }
+
+  // attidentity exists on PostgreSQL 10+ and CockroachDB 21.1+. Referencing it on Redshift or older servers fails the whole column query.
+  columnIdentityExpr() {
+    const version = this.serverVersion;
+    if (!version || version.isRedshift || version.versionMajor == null) return "''";
+    if (version.isCockroach) {
+      const supportsIdentity =
+        version.versionMajor > 21 || (version.versionMajor == 21 && (version.versionMinor || 0) >= 1);
+      return supportsIdentity ? 'a.attidentity' : "''";
+    }
+    return version.versionMajor >= 10 ? 'a.attidentity' : "''";
   }
 
   createQuery(resFileName, typeFields, replacements = {}) {
@@ -87,6 +116,8 @@ class Analyser extends DatabaseAnalyser {
       $hashColumnAggTail: this.driver.dialect.stringAgg ? ", ',' ORDER BY a.attnum" : '',
       $hashConstraintAggTail: this.driver.dialect.stringAgg ? ", ',' ORDER BY con.conname" : '',
       $md5Function: this.dialect?.isFipsComplianceOn ? 'LENGTH' : 'MD5',
+      $columnDataTypeExpr: columnDataTypeExpr,
+      $columnIdentityExpr: this.columnIdentityExpr(),
     });
     return query;
   }
