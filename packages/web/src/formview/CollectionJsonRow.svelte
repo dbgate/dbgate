@@ -21,6 +21,17 @@
       },
     });
   }
+
+  export function addJsonDocument(grider) {
+    if (!grider?.canInsert) return;
+    showModal(EditJsonModal, {
+      showPasteInfo: true,
+      onSave: value => {
+        grider.insertDocuments(Array.isArray(value) ? value : [value]);
+        return true;
+      },
+    });
+  }
 </script>
 
 <script lang="ts">
@@ -55,6 +66,8 @@
     { text: 'Edit document', onClick: handleEditDocument },
     { text: 'Delete document', onClick: () => grider.deleteRow(rowIndex) },
     { text: 'Revert row changes', onClick: () => grider.revertRowChanges(rowIndex) },
+    { command: 'dataGrid.revertAllChanges', hideDisabled: true },
+    { command: 'dataGrid.newJson', hideDisabled: true },
     { text: 'Expand document', onClick: handleExpandDocument },
   ]);
 </script>

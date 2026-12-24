@@ -35,7 +35,7 @@
   import Pager from '../elements/Pager.svelte';
 
   import contextMenu, { getContextMenu, registerMenu } from '../utility/contextMenu';
-  import CollectionJsonRow from './CollectionJsonRow.svelte';
+  import CollectionJsonRow, { addJsonDocument } from './CollectionJsonRow.svelte';
   import { getIntSettingsValue } from '../settings/settingsTools';
   import invalidateCommands from '../commands/invalidateCommands';  export let conid;
   export let database;
@@ -97,6 +97,22 @@
 
   export function isExpandedAll() {
     return expandAll;
+  }
+
+  export function getGrider() {
+    return grider;
+  }
+
+  export function revertAllChanges() {
+    grider?.revertAllChanges();
+  }
+
+  export function insertNewRow() {
+    grider?.insertRow();
+  }
+
+  export function addDocument() {
+    addJsonDocument(grider);
   }
 </script>
 
