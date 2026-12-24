@@ -48,6 +48,10 @@ async function loadConnection(driver, storedConnection, connectionMode) {
   return storedConnection;
 }
 
+function isExplicitRejectUnauthorized(value) {
+  return value === true || value === 1 || value === '1' || value === 'true';
+}
+
 async function extractConnectionSslParams(connection) {
   /** @type {any} */
   let ssl = undefined;
@@ -74,14 +78,10 @@ async function extractConnectionSslParams(connection) {
     }
 
     if (!ssl.key && !ssl.ca && !ssl.cert) {
-      // TODO: provide this as an option in settings
-      // or per-connection as 'reject self-signed certs'
-      // How it works:
-      // if false, cert can be self-signed
-      // if true, has to be from a public CA
-      // Heroku certs are self-signed.
-      // if you provide ca/cert/key files, it overrides this
-      ssl.rejectUnauthorized = false;
+      // No certificate file: reject unauthorized only when the connection asks for it.
+      // Unset stays false so existing self-signed connections (Heroku) keep working.
+      // true, 1, '1', and 'true' are the explicit forms stored by the checkbox and env files.
+      ssl.rejectUnauthorized = isExplicitRejectUnauthorized(connection.sslRejectUnauthorized);
     } else {
       ssl.rejectUnauthorized = connection.sslRejectUnauthorized;
     }
