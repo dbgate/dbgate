@@ -1472,7 +1472,8 @@
     ) {
       tick().then(() => {
         const rowIndexes = _.uniq(selectedCells.map(x => x[0]));
-        if (rowIndexes.every(x => grider.getRowData(x))) {
+        // Header and filter addresses are not row indexes. getRowData('header') is null, so a column click never published.
+        if (rowIndexes.every(x => typeof x != 'number' || grider.getRowData(x))) {
           lastPublishledSelectedCellsRef.set(stringified);
           changeSetValueRef.set($changeSetStore?.value);
 
