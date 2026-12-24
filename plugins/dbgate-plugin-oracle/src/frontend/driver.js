@@ -44,6 +44,7 @@ const dialect = {
 
   dropReferencesWhenDropTable: true,
   requireFromDual: true,
+  materializedViews: true,
 
   predefinedDataTypes: [
     'VARCHAR2',
@@ -155,20 +156,6 @@ END trigger_name;
 `,
       },
     ];
-  },
-
-  dialectByVersion(version) {
-    if (version) {
-      return {
-        ...dialect,
-        materializedViews:
-          version &&
-          version.versionMajor != null &&
-          version.versionMinor != null &&
-          (version.versionMajor > 9 || version.versionMajor == 9 || version.versionMinor >= 3),
-      };
-    }
-    return dialect;
   },
 
   showConnectionTab: field => field == 'sshTunnel',

@@ -88,7 +88,7 @@ class Analyser extends DatabaseAnalyser {
         pureName: row.PURE_NAME,
         parameterName: row.PARAMETER_NAME,
         dataType: row.DATA_TYPE,
-        charMaxLength: row.CHAR_MAX,
+        charMaxLength: row.CHAR_MAX_LENGTH,
         numericPrecision: row.NUMERIC_PRECISION,
         numericScale: row.NUMERIC_SCALE,
         parameterMode: row.PARAMETER_MODE,
@@ -200,7 +200,7 @@ class Analyser extends DatabaseAnalyser {
             createSql: `CREATE MATERIALIZED VIEW ${this.dialect.quoteIdentifier(matview.pure_name)}\nAS\n${
               matview.definition
             }`,
-            columns: (columnsGrouped[columnGroup(view)] || []).map(col => getColumnInfo(col)),
+            columns: (columnsGrouped[columnGroup(matview)] || []).map(col => getColumnInfo(col)),
           }))
         : undefined,
       procedures: routines.rows
