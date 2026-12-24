@@ -1,6 +1,7 @@
 const _ = require('lodash');
 const { DatabaseAnalyser } = global.DBGATE_PACKAGES['dbgate-tools'];
 const sql = require('./sql');
+const { sqliteColumnIsAutoIncrement } = require('./sqliteAutoIncrement');
 
 class Analyser extends DatabaseAnalyser {
   constructor(dbhan, driver, version) {
@@ -78,7 +79,7 @@ class Analyser extends DatabaseAnalyser {
         dataType: col.type,
         notNull: !!col.notnull,
         defaultValue: col.dflt_value == null ? undefined : col.dflt_value,
-        autoIncrement: tableSqls[tableName].toLowerCase().includes('autoincrement') && !!col.pk,
+        autoIncrement: sqliteColumnIsAutoIncrement(tableSqls[tableName], col.name) && !!col.pk,
       }));
 
       const indexNames = _.uniq(
