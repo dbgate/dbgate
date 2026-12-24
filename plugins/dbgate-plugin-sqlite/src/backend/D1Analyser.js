@@ -1,6 +1,7 @@
 const _ = require('lodash');
 const Analyser = require('./Analyser');
 const sql = require('./sql');
+const { sqliteColumnIsAutoIncrement } = require('./sqliteAutoIncrement');
 const {
   D1_SCHEMA_SNAPSHOT_SQL,
   applyD1SnapshotContentHashes,
@@ -108,7 +109,7 @@ class D1Analyser extends Analyser {
         dataType: col.type,
         notNull: !!col.notnull,
         defaultValue: col.dflt_value == null ? undefined : col.dflt_value,
-        autoIncrement: !!tableSqls[tableName]?.toLowerCase().includes('autoincrement') && !!col.pk,
+        autoIncrement: sqliteColumnIsAutoIncrement(tableSqls[tableName], col.name) && !!col.pk,
       }));
 
       // `pragma index_list` returns the newest index first; sort by name so that repeated
