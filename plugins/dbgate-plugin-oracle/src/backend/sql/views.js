@@ -6,5 +6,5 @@ from (select
   from all_views av
   where owner = '$owner' and text is not null
   ) avv
-  where 'views:' || "pure_name" is not null
+  where 'views:' || "pure_name" =OBJECT_ID_CONDITION
 `;
