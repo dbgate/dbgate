@@ -2,6 +2,7 @@
   import { __t } from '../translations';
   const HORIZONTAL_SCROLL_END_PADDING = 64;
   const getCurrentDataGrid = () => getActiveComponent('DataGridCore');
+  const getCurrentJsonView = () => getActiveComponent('CollectionJsonView');
   const getDataGridUsage = (action: string, value?: number) => ({
     feature: 'data_grid',
     action,
@@ -65,8 +66,13 @@
     toolbarName: __t('command.datagrid.revertAllChanges.toolbar', { defaultMessage: 'Revert all' }),
     icon: 'icon undo',
     usageAnalytics: () => getDataGridUsage('revert_all'),
-    testEnabled: () => getCurrentDataGrid()?.getGrider()?.containsChanges,
-    onClick: () => getCurrentDataGrid().revertAllChanges(),
+    testEnabled: () =>
+      getCurrentDataGrid()?.getGrider()?.containsChanges || getCurrentJsonView()?.getGrider()?.containsChanges,
+    onClick: () => {
+      const grid = getCurrentDataGrid();
+      if (grid) grid.revertAllChanges();
+      else getCurrentJsonView()?.revertAllChanges();
+    },
   });
 
   registerCommand({
@@ -89,8 +95,12 @@
     icon: 'icon add',
     keyText: isMac() ? 'Command+I' : 'Insert',
     usageAnalytics: () => getDataGridUsage('insert_row', 1),
-    testEnabled: () => getCurrentDataGrid()?.getGrider()?.canInsert,
-    onClick: () => getCurrentDataGrid().insertNewRow(),
+    testEnabled: () => getCurrentDataGrid()?.getGrider()?.canInsert || getCurrentJsonView()?.getGrider()?.canInsert,
+    onClick: () => {
+      const grid = getCurrentDataGrid();
+      if (grid) grid.insertNewRow();
+      else getCurrentJsonView()?.insertNewRow();
+    },
   });
 
   registerCommand({
@@ -299,8 +309,12 @@
     id: 'dataGrid.newJson',
     category: __t('command.datagrid', { defaultMessage: 'Data grid' }),
     name: __t('command.datagrid.addJsonDocument', { defaultMessage: 'Add JSON document' }),
-    testEnabled: () => getCurrentDataGrid()?.addJsonDocumentEnabled(),
-    onClick: () => getCurrentDataGrid().addJsonDocument(),
+    testEnabled: () => getCurrentDataGrid()?.addJsonDocumentEnabled() || getCurrentJsonView()?.getGrider()?.canInsert,
+    onClick: () => {
+      const grid = getCurrentDataGrid();
+      if (grid) grid.addJsonDocument();
+      else getCurrentJsonView()?.addDocument();
+    },
   });
   registerCommand({
     id: 'dataGrid.editCellValue',
