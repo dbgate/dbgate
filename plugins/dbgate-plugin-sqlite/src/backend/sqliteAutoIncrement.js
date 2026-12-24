@@ -36,33 +36,36 @@ function skipComment(sql, start) {
 }
 
 function firstTopLevelParen(sql) {
-  for (let index = 0; index < sql.length; index++) {
+  let index = 0;
+  while (index < sql.length) {
     const commentEnd = skipComment(sql, index);
     if (commentEnd != index) {
-      index = commentEnd - 1;
+      index = commentEnd;
       continue;
     }
     const ch = sql[index];
     if (ch == "'" || ch == '"' || ch == '`' || ch == '[') {
-      index = skipQuoted(sql, index) - 1;
+      index = skipQuoted(sql, index);
       continue;
     }
     if (ch == '(') return index;
+    index++;
   }
   return -1;
 }
 
 function matchingParen(sql, open) {
   let depth = 0;
-  for (let index = open; index < sql.length; index++) {
+  let index = open;
+  while (index < sql.length) {
     const commentEnd = skipComment(sql, index);
     if (commentEnd != index) {
-      index = commentEnd - 1;
+      index = commentEnd;
       continue;
     }
     const ch = sql[index];
     if (ch == "'" || ch == '"' || ch == '`' || ch == '[') {
-      index = skipQuoted(sql, index) - 1;
+      index = skipQuoted(sql, index);
       continue;
     }
     if (ch == '(') depth++;
@@ -70,6 +73,7 @@ function matchingParen(sql, open) {
       depth--;
       if (depth == 0) return index;
     }
+    index++;
   }
   return -1;
 }
@@ -78,18 +82,19 @@ function splitTopLevelCommas(text) {
   const parts = [];
   let current = '';
   let depth = 0;
-  for (let index = 0; index < text.length; index++) {
+  let index = 0;
+  while (index < text.length) {
     const commentEnd = skipComment(text, index);
     if (commentEnd != index) {
       current += text.slice(index, commentEnd);
-      index = commentEnd - 1;
+      index = commentEnd;
       continue;
     }
     const ch = text[index];
     if (ch == "'" || ch == '"' || ch == '`' || ch == '[') {
       const quotedEnd = skipQuoted(text, index);
       current += text.slice(index, quotedEnd);
-      index = quotedEnd - 1;
+      index = quotedEnd;
       continue;
     }
     if (ch == '(') depth++;
@@ -97,9 +102,11 @@ function splitTopLevelCommas(text) {
     if (ch == ',' && depth == 0) {
       parts.push(current);
       current = '';
+      index++;
       continue;
     }
     current += ch;
+    index++;
   }
   if (current.trim()) parts.push(current);
   return parts;
@@ -119,19 +126,21 @@ function firstIdent(definition) {
 
 function withoutStringsAndComments(sql) {
   let out = '';
-  for (let index = 0; index < sql.length; index++) {
+  let index = 0;
+  while (index < sql.length) {
     const commentEnd = skipComment(sql, index);
     if (commentEnd != index) {
       out += ' ';
-      index = commentEnd - 1;
+      index = commentEnd;
       continue;
     }
     if (sql[index] == "'") {
-      index = skipQuoted(sql, index) - 1;
+      index = skipQuoted(sql, index);
       out += ' ';
       continue;
     }
     out += sql[index];
+    index++;
   }
   return out;
 }
