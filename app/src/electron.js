@@ -509,7 +509,13 @@ function createWindow() {
           fs.writeFileSync(
             configRootPath,
             JSON.stringify({
-              winBounds: mainWindow.getBounds(),
+              // getBounds() while maximized is the full-screen rectangle. Restoring that, then
+              // un-maximizing, leaves the window almost full screen. getNormalBounds() is the
+              // restored size Electron already keeps for the un-maximize action.
+              winBounds:
+                mainWindow.isMaximized() && typeof mainWindow.getNormalBounds == 'function'
+                  ? mainWindow.getNormalBounds()
+                  : mainWindow.getBounds(),
               winIsMaximized: mainWindow.isMaximized(),
               winZoomLevel: mainWindow.webContents.zoomLevel,
             }),
