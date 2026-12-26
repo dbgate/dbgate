@@ -32,8 +32,9 @@
   onMount(() => {
     editor.getEditor().focus();
     showDecode = textValue.startsWith('0x') && !textValue.includes('\n');
-    if (safeJsonParse(textValue)) syntaxMode = 'json';
-    if (textValue.match(/<\/[a-zA-z0-9-]+\s*>/)) {
+    if (safeJsonParse(textValue) !== undefined) {
+      syntaxMode = 'json';
+    } else if (textValue.match(/<\/[a-zA-z0-9-]+\s*>/)) {
       // end tag
       if (textValue.match(/<\/(div|span|h[0-6]|p|input|a)\s*>/)) {
         syntaxMode = 'html';
@@ -137,22 +138,24 @@
         />
       </div>
 
-      <div class="editor-tool-buttons">
-        <FormStyledButton
-          type="button"
-          skipWidth={true}
-          disabled={!!decodeMode}
-          value={_t('dataGrid.formatJson', { defaultMessage: 'Format JSON' })}
-          on:click={handleFormatJson}
-        />
-        <FormStyledButton
-          type="button"
-          skipWidth={true}
-          disabled={!!decodeMode}
-          value={_t('dataGrid.minifyJson', { defaultMessage: 'Minify JSON' })}
-          on:click={handleMinifyJson}
-        />
-      </div>
+      {#if syntaxMode === 'json'}
+        <div class="editor-tool-buttons">
+          <FormStyledButton
+            type="button"
+            skipWidth={true}
+            disabled={!!decodeMode}
+            value={_t('dataGrid.formatJson', { defaultMessage: 'Format JSON' })}
+            on:click={handleFormatJson}
+          />
+          <FormStyledButton
+            type="button"
+            skipWidth={true}
+            disabled={!!decodeMode}
+            value={_t('dataGrid.minifyJson', { defaultMessage: 'Minify JSON' })}
+            on:click={handleMinifyJson}
+          />
+        </div>
+      {/if}
     </div>
 
     <div class="editor">
